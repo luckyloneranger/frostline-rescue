@@ -35,7 +35,7 @@ export interface ValidateOptions {
 
 const CLUES = new Set(['signpost', 'smoke', 'footprints', 'structure-edge', 'campfire']);
 const EVENT_TYPES = new Set([
-  'SnowDepthReduced', 'TileRevealed', 'ResourceCollected', 'InventoryFull', 'ResourcesDeposited', 'SurvivorFound',
+  'SnowDepthReduced', 'SnowRoped', 'TileRevealed', 'ResourceCollected', 'InventoryFull', 'ResourcesDeposited', 'SurvivorFound',
   'SurvivorWarmingStarted', 'SurvivorRescued', 'SurvivorSeparated', 'SurvivorCollapsed', 'SurvivorRecovered',
   'PlayerCollapsed', 'BuildStarted', 'BuildingCompleted', 'ShovelUpgraded', 'WorkerAssigned', 'FuelAdded', 'FuelLow',
   'FurnaceOut', 'ForecastStarted', 'BlizzardStarted', 'BlizzardEnded', 'SnowDrifted', 'CheckpointCreated',
@@ -199,6 +199,7 @@ export function validateLevel(level: LevelData, options: ValidateOptions = {}): 
     ...level.pads.map((p): [string, P] => [p.id, p]),
     ...heaters.map((h): [string, P] => [h.id, h]),
     ...(level.sled ? [[level.sled.id, level.sled] as [string, P]] : []),
+    ...(level.rope ? [['rope post', level.rope] as [string, P]] : []),
     ...(level.portableHeaters ?? []).map((h): [string, P] => [h.id, h]),
     ...(level.fragileIce ?? []).map((h): [string, P] => [h.id, h]),
     ...level.weather.driftTiles.map((p, i): [string, P] => [`driftTiles[${i}]`, p]),

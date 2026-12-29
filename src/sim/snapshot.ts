@@ -206,7 +206,7 @@ export function buildSnapshot(
     events: events.map((e) => ({ ...e })),
   };
   // Additive Level 3 fields are attached only when the level uses them, so other snapshots are unchanged.
-  const extra: { heaters?: SimSnapshot['heaters']; visibilityFactor?: number; sled?: SimSnapshot['sled']; portableHeaters?: SimSnapshot['portableHeaters']; hazards?: SimSnapshot['hazards'] } = {};
+  const extra: { heaters?: SimSnapshot['heaters']; visibilityFactor?: number; sled?: SimSnapshot['sled']; rope?: SimSnapshot['rope']; portableHeaters?: SimSnapshot['portableHeaters']; hazards?: SimSnapshot['hazards'] } = {};
   if (level.heaters && level.heaters.length > 0) {
     const lvl1 = balance.furnace.levels[1];
     extra.heaters = level.heaters.map((h) => ({
@@ -232,6 +232,7 @@ export function buildSnapshot(
       capacityBonus: Math.max(0, Math.floor(sled.tuning.capacityBonus)),
     };
   }
+  if (level.rope) extra.rope = { post: { ...level.rope }, trail: [...(state.player.rope?.trail ?? [])] };
   // P2 portable heaters (FR-16): only for levels that author them.
   const ph = portableHeaterConfig(level, balance);
   if (ph) {

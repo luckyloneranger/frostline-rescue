@@ -51,8 +51,8 @@ const CSS = `
 .fr-bar-fill{height:100%;background:${PALETTE.success};width:0}
 .fr-forecast{display:flex;align-items:center;justify-content:center;font-size:calc(12px*var(--fr-ts,1));font-weight:800;border-radius:16px;padding:0 8px;text-align:center}
 .fr-forecast[data-mode=blizzard]{background:${PALETTE.cold};color:#0E1B26}
-.fr-counters{display:flex;flex-wrap:wrap;gap:4px 8px;align-content:flex-start}
-.fr-chip{display:inline-flex;align-items:center;gap:4px;font-size:calc(20px*var(--fr-ts,1));font-weight:800}
+.fr-counters{display:flex;flex-wrap:wrap;gap:4px 6px;align-content:flex-start}
+.fr-chip{display:inline-flex;align-items:center;gap:4px;font-size:calc(17px*var(--fr-ts,1));font-weight:800}
 .fr-glyph{display:inline-flex;width:18px;height:18px;border-radius:5px;align-items:center;justify-content:center;font-size:calc(11px*var(--fr-ts,1));font-weight:800;color:#fff}
 .fr-fuel{font-size:calc(12px*var(--fr-ts,1));font-weight:700;width:100%;line-height:1.2}
 .fr-fuel[data-warning=low],.fr-fuel[data-warning=very-low]{color:${PALETTE.warm}}
@@ -125,7 +125,8 @@ export function createHud(root: HTMLElement, options: HudOptions = {}): Hud {
     return e;
   };
 
-  if (!root.style.position) root.style.position = 'relative';
+  // Keep a stylesheet position (#game is fixed to the screen); only a static root needs one.
+  if (!root.style.position && (typeof getComputedStyle !== 'function' || getComputedStyle(root).position === 'static')) root.style.position = 'relative';
   const hud = doc.createElement('div');
   hud.className = 'fr-hud';
   hud.setAttribute('data-testid', 'hud');

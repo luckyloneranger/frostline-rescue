@@ -33,6 +33,8 @@ export interface PlayerState {
   clearProgress: Record<string, number>;
   /** P1 additive: absent for levels without a sled, so existing checkpoints stay byte-identical. */
   sled?: SledState;
+  /** Additive (rope levels only): flat x, y pairs of the rope trail since leaving camp. */
+  rope?: { trail: number[] };
 }
 
 /** P2 additive (FR-16): one picked-up portable heater. Entries are created on first pickup only. */

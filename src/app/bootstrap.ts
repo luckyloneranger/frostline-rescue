@@ -18,7 +18,8 @@ import { createDailyScreen, type DailyScreen } from '../daily/ui';
 import { createDraftStore, createEditorScreen, createIndexedDbDraftBackend, createMemoryDraftBackend, createPlaytestBanner, type EditorScreen, type PlaytestBanner } from '../editor';
 import { createInputAdapter, type InputAdapter } from '../input/input-adapter';
 import { createLocalStorageAdapter, createIndexedDbStorage, createMemoryStorage, createSaveStore, type CompletionOptions, type SaveStore } from '../persist';
-import { GameScene, SCENE_KEY } from '../render/game-scene';
+import { GameScene, SCENE_KEY, type RenderOptions } from '../render/game-scene';
+import { screenToWorld, supports3d, World3D } from '../render3d/world';
 import { createHud, type Hud } from '../ui/hud';
 import { renderLevelCards } from '../ui/level-select';
 import { personalBestNote, summaryButtons, summaryStats } from '../ui/summary';
@@ -26,7 +27,7 @@ import { createScreens } from '../ui/screens';
 import { createWorkerPanel, type WorkerPanel } from '../ui/workers';
 import { registerStrings, t } from '../ui/strings';
 import { createSession, type Session } from './session';
-import { SIM_TICKS_PER_SECOND, type LevelData } from '../contracts';
+import { SIM_TICKS_PER_SECOND, type LevelData, type SimSnapshot } from '../contracts';
 import { createShell, type LaunchRequest, type Shell } from './shell';
 
 function openStore(): SaveStore {
@@ -40,6 +41,23 @@ function openStore(): SaveStore {
 function memoryLs(): { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void } {
   const m = new Map<string, string>();
   return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v), removeItem: (k) => void m.delete(k) };
+}
+
+/** What the game loop needs from a view; the 2D scene and the 3D world both provide it. */
+interface GameView {
+  setRenderOptions(opts: Partial<RenderOptions>): void;
+  ingestStep(snapshot: SimSnapshot): void;
+  applySnapshot(snapshot: SimSnapshot, alpha: number, deltaMs: number): void;
+}
+
+/** Start the 3D view, or return null when WebGL is unavailable so the 2D scene takes over. */
+function open3d(parent: HTMLElement, level: LevelData): World3D | null {
+  try {
+    return new World3D(parent, level);
+  } catch (e) {
+    console.warn('3D view unavailable, using 2D', e);
+    return null;
+  }
 }
 
 export function bootstrap(parent: HTMLElement): { shell: Shell } {
@@ -56,6 +74,8 @@ export function bootstrap(parent: HTMLElement): { shell: Shell } {
 
   let session: Session | null = null;
   let game: Phaser.Game | null = null;
+  /** Real-time 3D view (levels it supports); the 2D scene draws every other level. */
+  let world: World3D | null = null;
   let hud: Hud | null = null;
   let workersUi: WorkerPanel | null = null;
   let input: InputAdapter | null = null;
@@ -109,6 +129,8 @@ export function bootstrap(parent: HTMLElement): { shell: Shell } {
     const oldCanvas = game?.canvas;
     game?.destroy(true);
     oldCanvas?.remove();
+    world?.destroy();
+    world = null;
     hud = null;
     input = null;
     game = null;
@@ -185,23 +207,16 @@ export function bootstrap(parent: HTMLElement): { shell: Shell } {
     });
     // Role selector (spec 5.10): non-modal, so assignments never pause the world.
     workersUi = createWorkerPanel(parent, (a) => s.dispatch(a));
-    const g = new Phaser.Game({
-      type: Phaser.AUTO,
-      parent,
-      backgroundColor: '#dfe9f2',
-      scale: { mode: Phaser.Scale.RESIZE, width: parent.clientWidth || 390, height: parent.clientHeight || 844 },
-      scene: [GameScene],
-    });
-    game = g;
-    g.events.on(Phaser.Core.Events.STEP, (_time: number, delta: number) => {
+    const view3d = supports3d(level) ? open3d(parent, level) : null;
+    world = view3d;
+    const onFrame = (delta: number, scene: GameView | null): void => {
       if (session !== s) return;
       telemetry.observeFrame(delta);
       const f = s.frame(delta, () => {
         const acts = input?.poll() ?? [];
         if (acts.length > 0) telemetry.observeActions(levelId, acts, () => s.sim.snapshot().tick);
-        return acts;
+        return view3d ? acts.map((a) => (a.type === 'MOVE' ? { type: 'MOVE' as const, ...screenToWorld(a.x, a.y) } : a)) : acts;
       });
-      const scene = g.scene.getScene(SCENE_KEY) as GameScene | null;
       // FR-15: particles and motion are independent now that Settings has a particles toggle
       // (access_i18n). P0 saves without the key inherit reducedMotion in validateSettings.
       scene?.setRenderOptions?.({ reducedMotion: shell.settings.reducedMotion, reducedParticles: shell.settings.reducedParticles, highContrast: shell.settings.highContrast, biome, cosmetics: cosmetics.render });
@@ -213,7 +228,7 @@ export function bootstrap(parent: HTMLElement): { shell: Shell } {
       }
       const snap = f.snapshot;
       input?.setPausedHint?.(snap.phase === 'paused');
-      scene?.applySnapshot(snap, f.alpha);
+      scene?.applySnapshot(snap, f.alpha, delta);
       audio.update(snap);
       if (snap.phase === 'won' && !completionRecorded) {
         completionRecorded = true;
@@ -235,8 +250,28 @@ export function bootstrap(parent: HTMLElement): { shell: Shell } {
       } else if (f.saveReasons.length > 0 && snap.phase !== 'won') persist();
       hud?.update(snap);
       workersUi?.update(snap);
-    });
-    (window as unknown as { __frostline?: unknown }).__frostline = { sim: s.sim, session: s, shell };
+    };
+    if (view3d) {
+      let last = performance.now();
+      const loop = (now: number): void => {
+        if (world !== view3d) return;
+        requestAnimationFrame(loop);
+        onFrame(Math.max(0, now - last), view3d);
+        last = now;
+      };
+      requestAnimationFrame(loop);
+    } else {
+      const g = new Phaser.Game({
+        type: Phaser.AUTO,
+        parent,
+        backgroundColor: '#dfe9f2',
+        scale: { mode: Phaser.Scale.RESIZE, width: parent.clientWidth || 390, height: parent.clientHeight || 844 },
+        scene: [GameScene],
+      });
+      game = g;
+      g.events.on(Phaser.Core.Events.STEP, (_time: number, delta: number) => onFrame(delta, g.scene.getScene(SCENE_KEY) as GameScene | null));
+    }
+    (window as unknown as { __frostline?: unknown }).__frostline = { sim: s.sim, session: s, shell, world };
     if (s.awaitingResume) screens.showResume();
   };
 

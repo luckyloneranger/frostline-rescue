@@ -186,6 +186,8 @@ export interface SimSnapshot {
   readonly visibilityFactor?: number;
   /** P1 additive (owner: product): sled; omitted for levels without a sled. */
   readonly sled?: SledSnapshot;
+  /** Additive (rope loop): the post and the flat x, y trail; omitted for levels without a rope. */
+  readonly rope?: { readonly post: Vec2; readonly trail: readonly number[] };
   /** P2 additive (FR-16): portable heaters; omitted for levels without them. */
   readonly portableHeaters?: readonly PortableHeaterSnapshot[];
   /** P2 additive (FR-17): hazards; omitted for levels without them. */

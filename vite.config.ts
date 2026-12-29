@@ -13,6 +13,6 @@ export default defineConfig({
     // Phaser is one prebuilt ~1.5 MB module that cannot be split further; keep it in its own
     // long-lived vendor chunk so app changes do not re-download it, and warn above that size.
     chunkSizeWarningLimit: 1600,
-    rollupOptions: { output: { manualChunks: { phaser: ['phaser'] } } },
+    rollupOptions: { output: { manualChunks: { phaser: ['phaser'], three: ['three'] } } },
   },
 });

@@ -19,6 +19,8 @@ interface EventBase {
 export type DomainEvent = EventBase &
   (
     | { readonly type: 'SnowDepthReduced'; readonly x: number; readonly y: number; readonly depth: SnowDepth }
+    /** Additive (rope loop): a closed rope loop ripped out these snow tiles at once. */
+    | { readonly type: 'SnowRoped'; readonly tiles: readonly { readonly x: number; readonly y: number }[] }
     | { readonly type: 'TileRevealed'; readonly x: number; readonly y: number; readonly entityIds: readonly string[] }
     | { readonly type: 'ResourceCollected'; readonly entityId: string; readonly resource: ResourceType; readonly amount: number; readonly remaining: number }
     | { readonly type: 'InventoryFull' }

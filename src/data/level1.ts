@@ -115,6 +115,10 @@ export const LEVEL_1: LevelData = {
 
     // Optional caches (completion screen "optional caches found").
     { kind: 'resource', id: 'food-cache-optional', x: 1.5, y: 2.5, resource: 'food', amount: 2, mandatory: false },
+    // Optional survivors: people calling from the snow from the first second (none block progress).
+    { kind: 'survivor', id: 'survivor-tomas', x: 3.5, y: 14.5, condition: 60, mandatory: false },
+    { kind: 'survivor', id: 'survivor-sanna', x: 10.5, y: 11.5, condition: 60, mandatory: false },
+    { kind: 'survivor', id: 'survivor-okko', x: 3.5, y: 6.5, condition: 60, mandatory: false },
     { kind: 'resource', id: 'coal-cache-optional', x: 1.5, y: 6.5, resource: 'coal', amount: 2, mandatory: false },
     { kind: 'resource', id: 'scrap-cache-optional', x: 12.5, y: 3.5, resource: 'scrap', amount: 1, mandatory: false },
   ],
@@ -149,13 +153,16 @@ export const LEVEL_1: LevelData = {
     ],
   },
   tutorials: [
-    { id: 'tut-move', textKey: 'tut.move', completeOn: 'SnowDepthReduced', anchor: { x: 7.5, y: 18.5 } },
+    { id: 'tut-move', textKey: 'tut.moveRope', completeOn: 'SnowDepthReduced', anchor: { x: 7.5, y: 18.5 } },
     { id: 'tut-collect', textKey: 'tut.collect', showOn: 'TileRevealed', completeOn: 'ResourceCollected' },
     { id: 'tut-deposit', textKey: 'tut.deposit', showOn: 'ResourceCollected', completeOn: 'ResourcesDeposited', anchor: { x: 7.5, y: 19.5 } },
     { id: 'tut-build', textKey: 'tut.build', showOn: 'ResourcesDeposited', completeOn: 'BuildStarted', anchor: { x: 7.5, y: 19.5 } },
     { id: 'tut-rescue', textKey: 'tut.rescue', showOn: 'SurvivorFound', completeOn: 'SurvivorRescued', anchor: { x: 7.5, y: 7.5 } },
+    { id: 'tut-rope', textKey: 'tut.rope', showOn: 'BuildingCompleted', completeOn: 'SurvivorFound' },
     { id: 'tut-stoker', textKey: 'tut.stoker', showOn: 'SurvivorRecovered', completeOn: 'WorkerAssigned' },
   ],
+  // Rope loop: the player trails a rope from this post; circling snow rips it out.
+  rope: { x: 7.5, y: 17.5 },
   cameraBounds: { x: 0, y: 0, width: 14, height: 24 },
   rngSeed: 20261229,
 };

@@ -160,6 +160,8 @@ export interface LevelData {
   readonly heaters?: readonly HeaterDef[];
   /** P1 additive (owner: product): optional sled. Absent means none, so existing state and checkpoints are unchanged. */
   readonly sled?: SledDef;
+  /** Additive (rope loop): post the player's rope is tied to. Absent means no rope and unchanged state. */
+  readonly rope?: Vec2;
   /** P2 additive (FR-16): portable heaters the player can pick up and place. Absent means none. */
   readonly portableHeaters?: readonly PortableHeaterDef[];
   /** P2 additive (FR-17): fragile ice tiles. Absent means none. */

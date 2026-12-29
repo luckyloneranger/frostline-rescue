@@ -76,3 +76,13 @@ Schema fields added in stage A (items 21-34 above), all optional: `LevelData.por
 
 35. HUD layout (no schema change): the sled chip at y 704, heater chip at y 652 and hazard chip at y 596 are stacked and stay inside 390x844 in English and Spanish. Trigger: P1 gap "sled HUD clipped" (`tests/e2e/hud-fit.spec.ts`).
 
+
+## Rope loop and 3D Level 1
+
+All additive and optional. `SAVE_SCHEMA_VERSION` and `STATE_SCHEMA_VERSION` stay 1. Levels without `rope` keep their state, checkpoints and hashes (`tests/unit/rope3d/rope.test.ts`).
+
+36. `LevelData.rope?: { x, y }` (`src/contracts/level-schema.ts`): the post the player's rope is tied to. Only Level 1 sets it.
+37. Event `SnowRoped { tiles }` (`src/contracts/events.ts`) and `SimSnapshot.rope?` with the post and the flat x, y trail (`src/contracts/snapshots.ts`).
+38. Optional `player.rope` state (`src/sim/state.ts`), checked on load. Logic in `src/sim/rope.ts`, run between snow clearing and reveals: crossing the trail, or bringing it back to camp, clears every open snow tile inside the loop. The rope holds 120 points; retracing a path clears nothing.
+39. Level 1 gains three optional survivors (`survivor-tomas`, `survivor-sanna`, `survivor-okko`). The mandatory path and its resource budget are unchanged.
+40. `src/render3d/` draws Level 1 in 3D from the same snapshots and events as the 2D scene. The camera is turned by 0.3 rad, so `screenToWorld` turns MOVE input by the same angle before it reaches the sim. `supports3d` limits it to rope levels without sleds, heaters, ice or avalanches. If WebGL is unavailable the 2D scene opens instead.

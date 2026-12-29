@@ -380,5 +380,5 @@ describe('no untranslated text in Spanish', () => {
     // Spot checks that the Spanish text really rendered.
     const all = found.join('\n');
     for (const es of ['El campamento sobrevivi\u00f3', 'Supervivientes rescatados', 'Trineo +6', 'Reintentar desde el punto de control', 'Combustible']) expect(all).toContain(es);
-  }, 30_000); // plays three full levels; 5 s default timed out under the full parallel run
+  }, 90_000); // plays three full levels; 30 s timed out on a slow machine under the full parallel run
 });
