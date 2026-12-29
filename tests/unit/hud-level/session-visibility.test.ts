@@ -4,6 +4,7 @@ import { DEFAULT_BALANCE } from '../../../src/content/balance';
 import { LEVEL_1 } from '../../../src/content/level1';
 import { createSession } from '../../../src/app/session';
 import { createSim } from '../../../src/sim';
+import { failingState, scriptedRun } from '../../e2e/helpers/runs';
 
 function run(session: ReturnType<typeof createSession>, ms: number): void {
   for (let t = 0; t < ms; t += 50) session.frame(50);
@@ -57,6 +58,45 @@ describe('session visibility pause', () => {
     expect(b.awaitingResume).toBe(true);
     expect(b.sim.snapshot().phase).toBe('paused');
     expect(b.sim.checkpoint().data.replace(/"phase":"[a-z]+"/g, '')).toBe(cp.data.replace(/"phase":"[a-z]+"/g, ''));
+  });
+});
+
+describe('ended runs and tab switches', () => {
+  const failed = () => {
+    const { current, retry } = failingState('level-1');
+    const s = createSession({ level: LEVEL_1, balance: DEFAULT_BALANCE });
+    s.sim.restore(current, retry);
+    run(s, 1000);
+    expect(s.sim.snapshot().phase).toBe('failed');
+    return { s, retry };
+  };
+
+  for (const type of ['RETRY_FROM_CHECKPOINT', 'RESTART_LEVEL'] as const) {
+    it(`${type} still works after the tab was hidden on the failure screen`, () => {
+      const { s } = failed();
+      s.setHidden(true);
+      expect(s.setHidden(false)).toBe(false);
+      s.dispatch({ type });
+      run(s, 200);
+      expect(s.sim.snapshot().phase).not.toBe('failed');
+    });
+  }
+
+  it('a failed run restored from a save still accepts Retry', () => {
+    const { s, retry } = failed();
+    const b = createSession({ level: LEVEL_1, balance: DEFAULT_BALANCE, current: s.sim.checkpoint(), retry });
+    expect(b.awaitingResume).toBe(false);
+    b.dispatch({ type: 'RETRY_FROM_CHECKPOINT' });
+    run(b, 200);
+    expect(b.sim.snapshot().phase).not.toBe('failed');
+  });
+
+  it('is finished only once the level is won', () => {
+    expect(failed().s.finished).toBe(false);
+    const s = createSession({ level: LEVEL_1, balance: DEFAULT_BALANCE });
+    expect(s.finished).toBe(false);
+    s.sim.restore(scriptedRun('level-1').won);
+    expect(s.finished).toBe(true);
   });
 });
 

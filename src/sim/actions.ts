@@ -3,6 +3,9 @@
 import { GAME_ACTION_TYPES, WORKER_ROLES, type ActionResult, type GameAction, type LevelData } from '../contracts';
 import type { GameState } from './state';
 
+/** CONTEXT_ACTION target that starts the finale early during the forecast. */
+export const START_BLIZZARD_TARGET = 'start-blizzard';
+
 const EPS = 1e-6;
 const PAUSE_SAFE: readonly GameAction['type'][] = ['PAUSE', 'RESUME', 'RETRY_FROM_CHECKPOINT', 'RESTART_LEVEL'];
 
@@ -12,6 +15,7 @@ function isFiniteNum(n: unknown): n is number {
 
 function knownTarget(state: GameState, level: LevelData, id: string): boolean {
   return (
+    id === START_BLIZZARD_TARGET ||
     state.survivors.some((s) => s.id === id) ||
     state.resources.some((r) => r.id === id) ||
     level.pads.some((p) => p.id === id) ||

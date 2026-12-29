@@ -127,7 +127,7 @@ describe('DOM HUD', () => {
     expect(get('hud-objective').style.props.get('width')).toBe(`${((130 / 390) * 100).toFixed(4)}%`);
     get('hud-context-action').click();
     get('hud-pause').click();
-    expect(actions).toEqual([{ type: 'CONTEXT_ACTION' }, { type: 'PAUSE' }]);
+    expect(actions).toEqual([{ type: 'CONTEXT_ACTION', targetId: 'start-blizzard' }, { type: 'PAUSE' }]);
   });
 
   it('failure overlay names the cause and wires retry/restart', () => {

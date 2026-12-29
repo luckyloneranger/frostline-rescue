@@ -14,6 +14,7 @@
 //   The warm-hold timer pauses (not resets) while the player moves inside the radius.
 // - The retry checkpoint is requested on the last forecast tick, so the checkpoint is the state
 //   immediately before the blizzard begins.
+import { START_BLIZZARD_TARGET } from '../actions';
 import type { SystemContext, SimSystem } from '../context';
 import type { GameState, MutVec2, SurvivorState } from '../state';
 import { activePortableHeaters } from '../portable-heater';
@@ -33,8 +34,6 @@ export const DRIFT_FIRST_SEC = 5;
 export const DRIFT_INTERVAL_SEC = 10;
 /** Depth the wind deposits on cleared drift tiles ("shallow snow"). */
 export const DRIFT_DEPTH = 1;
-/** CONTEXT_ACTION target that starts the finale early during the forecast. */
-export const START_BLIZZARD_TARGET = 'start-blizzard';
 
 export type WarmZone = 'inner' | 'outer' | 'outside';
 
@@ -385,9 +384,8 @@ export const stepWeather: SimSystem = (state, ctx) => {
       break;
     }
     case 'forecast': {
-      const early = ctx.actions.some(
-        (a) => a.type === 'CONTEXT_ACTION' && (a.targetId === undefined || a.targetId === START_BLIZZARD_TARGET),
-      );
+      // Only the explicit target: an untargeted press (Space at camp) means "feed the furnace".
+      const early = ctx.actions.some((a) => a.type === 'CONTEXT_ACTION' && a.targetId === START_BLIZZARD_TARGET);
       if (w.ticksRemaining <= 1) {
         // The checkpoint was stored at the end of the previous tick; the finale starts now.
         w.stage = 'blizzard';

@@ -117,7 +117,7 @@ export function bootstrap(parent: HTMLElement): { shell: Shell } {
   };
 
   const persist = (): void => {
-    if (!session || offCampaign()) return;
+    if (!session || session.finished || offCampaign()) return;
     void shell.saveRun(session.levelId, session.sim.checkpoint(), session.retryCheckpoint());
   };
 

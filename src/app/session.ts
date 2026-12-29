@@ -26,6 +26,8 @@ export interface Session {
   readonly hidden: boolean;
   /** True from tab return until the player resumes. */
   readonly awaitingResume: boolean;
+  /** True once the level is won: the run is over and must not be saved as in progress. */
+  readonly finished: boolean;
   /** Player resumed from the compact overlay or the pause dialog. */
   resume(): void;
   /** Pre-finale retry checkpoint (null before the forecast). */
@@ -97,6 +99,9 @@ export function createSession(opts: SessionOptions): Session {
         return false;
       }
       awaitingResume = sim.snapshot().phase === 'paused';
+      // Won and failed runs show no resume overlay, so nothing else would restart the runner and
+      // Retry / Restart would never be processed.
+      runner.setPaused(awaitingResume);
       return awaitingResume;
     },
     get hidden() {
@@ -104,6 +109,9 @@ export function createSession(opts: SessionOptions): Session {
     },
     get awaitingResume() {
       return awaitingResume;
+    },
+    get finished() {
+      return sim.snapshot().phase === 'won';
     },
     resume() {
       awaitingResume = false;
@@ -127,8 +135,8 @@ export function createSession(opts: SessionOptions): Session {
 
   if (opts.current) {
     pauseNow();
-    runner.setPaused(true);
     awaitingResume = sim.snapshot().phase === 'paused';
+    runner.setPaused(awaitingResume); // a restored failed run must still accept Retry / Restart
   }
   return session;
 }

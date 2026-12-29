@@ -358,7 +358,7 @@ describe('timeline through the sim core', () => {
     expect(sim.step().phase).not.toBe('failed');
   });
 
-  it('CONTEXT_ACTION without target starts the finale early during forecast', () => {
+  it('only the start-blizzard target starts the finale early during forecast', () => {
     hoisted.script = (st, t) => {
       if (t === 1) readyCamp(st);
       st.player.pos = { x: 5, y: 5 };
@@ -366,7 +366,8 @@ describe('timeline through the sim core', () => {
     const sim = createSim({ level: LEVEL, balance: DEFAULT_BALANCE });
     for (let i = 0; i < 10; i++) sim.step();
     expect(sim.snapshot().weather.stage).toBe('forecast');
-    const snap = sim.step([{ type: 'CONTEXT_ACTION' }]);
+    expect(sim.step([{ type: 'CONTEXT_ACTION' }]).weather.stage).toBe('forecast');
+    const snap = sim.step([{ type: 'CONTEXT_ACTION', targetId: 'start-blizzard' }]);
     expect(snap.weather.stage).toBe('blizzard');
     expect(snap.phase).toBe('blizzard');
   });
