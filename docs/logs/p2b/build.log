@@ -1,0 +1,13 @@
+
+> frostline-rescue@0.1.0 build
+> tsc --noEmit && vite build
+
+vite v6.4.6 building for production...
+transforming...
+✓ 114 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                    1.28 kB │ gzip:   0.59 kB
+dist/assets/index-M1rB2vCc.js  1,809.54 kB │ gzip: 440.38 kB
+✓ built in 1.69s
+[plugin frostline-precache] precached 77 files, version f7f941bf616d76ae

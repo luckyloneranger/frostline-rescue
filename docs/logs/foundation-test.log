@@ -1,0 +1,16 @@
+
+> frostline-rescue@0.1.0 test
+> vitest run
+
+
+[1m[30m[46m RUN [49m[39m[22m [36mv5.1.2 [39m[90m~/.kiro/crew/workspace/frostline-rescue[39m
+
+ [32m✓[39m tests/unit/sim-purity.test.ts [2m([22m[2m21 tests[22m[2m)[22m[32m 7[2mms[22m[39m
+ [32m✓[39m tests/unit/fixed-step-runner.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 2[2mms[22m[39m
+ [32m✓[39m tests/simulation/sim-core.test.ts [2m([22m[2m11 tests[22m[2m)[22m[32m 10[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m3 passed[39m[22m[90m (3)[39m
+[2m      Tests [22m [1m[32m35 passed[39m[22m[90m (35)[39m
+[2m   Start at [22m 16:10:12
+[2m   Duration [22m 120ms[2m (transform 39%, import 28%, tests 23%, worker 10%)[22m
+

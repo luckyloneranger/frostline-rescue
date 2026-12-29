@@ -1,0 +1,8 @@
+
+Running 3 tests using 1 worker
+
+  ✓  1 tools/evidence/capture-p1.spec.ts:48:3 › p1 evidence phone-390x844 (6.8s)
+  ✓  2 tools/evidence/capture-p1.spec.ts:48:3 › p1 evidence desktop-1280x800 (6.7s)
+  ✓  3 tools/evidence/capture-p1.spec.ts:111:1 › p1 complete-flow recording (phone) (9.4s)
+
+  3 passed (27.6s)

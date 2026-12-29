@@ -1,0 +1,36 @@
+# Dependencies
+node_modules/
+
+# Build output (npm run build)
+dist/
+
+# Web bundle copied into the native projects (npm run cap:sync)
+android/app/src/main/assets/public/
+ios/App/App/public/
+
+# Native build output and local config
+android/.gradle/
+android/build/
+android/app/build/
+android/capacitor-cordova-android-plugins/build/
+android/local.properties
+ios/App/Pods/
+ios/App/build/
+ios/DerivedData/
+xcuserdata/
+
+# Signing material and secrets
+*.jks
+*.keystore
+*.p12
+*.mobileprovision
+.env
+.env.*
+
+# Test output
+test-results/
+playwright-report/
+coverage/
+
+# OS and editor files
+.DS_Store

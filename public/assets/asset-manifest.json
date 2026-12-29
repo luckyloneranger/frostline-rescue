@@ -1,0 +1,602 @@
+{
+  "generator": "tools/art/gen-art.mjs",
+  "authored": "2026-12-29",
+  "licence": "Original work authored for Frostline Rescue; project-owned, no third-party material.",
+  "textureScale": 2,
+  "assets": [
+    {
+      "key": "snow-depth-1",
+      "file": "assets/art/snow-depth-1.svg",
+      "kind": "terrain",
+      "width": 32,
+      "height": 32,
+      "bytes": 1877,
+      "sha256": "9b854e007a87903fdf2c493db2d314d4a3391260204eb7a6803e256ef4b3ecde"
+    },
+    {
+      "key": "snow-depth-1-b",
+      "file": "assets/art/snow-depth-1-b.svg",
+      "kind": "terrain",
+      "width": 32,
+      "height": 32,
+      "bytes": 1882,
+      "sha256": "dfd7d9800bf1f350ee7a195010b0cb37e081fe31992064be35bdfd6227e12ebd"
+    },
+    {
+      "key": "snow-depth-2",
+      "file": "assets/art/snow-depth-2.svg",
+      "kind": "terrain",
+      "width": 32,
+      "height": 32,
+      "bytes": 2328,
+      "sha256": "f92079d9a417a881eb75c551a14b027f49f7fde4a2d09048c1fbe1f1ea80b92e"
+    },
+    {
+      "key": "snow-depth-2-b",
+      "file": "assets/art/snow-depth-2-b.svg",
+      "kind": "terrain",
+      "width": 32,
+      "height": 32,
+      "bytes": 2340,
+      "sha256": "c24b93209f170ae07918c2f5fa6c73227cdbb6cbcee8babc65978be7dd14d003"
+    },
+    {
+      "key": "snow-depth-3",
+      "file": "assets/art/snow-depth-3.svg",
+      "kind": "terrain",
+      "width": 32,
+      "height": 32,
+      "bytes": 2790,
+      "sha256": "f9aa41f8dcf09b058df58dc48da6b28115c0f3ff7ca1bca31a0a21498cd9979f"
+    },
+    {
+      "key": "snow-depth-3-b",
+      "file": "assets/art/snow-depth-3-b.svg",
+      "kind": "terrain",
+      "width": 32,
+      "height": 32,
+      "bytes": 2794,
+      "sha256": "dfe3d1fccebf9fbe38042cd6201afa8f47ca22ee85781485af73fa2322a405b8"
+    },
+    {
+      "key": "snow-depth-0",
+      "file": "assets/art/snow-depth-0.svg",
+      "kind": "terrain",
+      "width": 32,
+      "height": 32,
+      "bytes": 2025,
+      "sha256": "d46daf7488d715f7e1040deeaeaca793b17408e905fb729682347dea0edb9ddd"
+    },
+    {
+      "key": "snow-depth-0-b",
+      "file": "assets/art/snow-depth-0-b.svg",
+      "kind": "terrain",
+      "width": 32,
+      "height": 32,
+      "bytes": 2020,
+      "sha256": "683994753f74e0687e5994d7d608ac7a23bf6eccfabf6ef1ba4431e9ec23f560"
+    },
+    {
+      "key": "snow-tile",
+      "file": "assets/art/snow-tile.svg",
+      "kind": "terrain",
+      "width": 32,
+      "height": 32,
+      "bytes": 2333,
+      "sha256": "0056c657d9b449d77a6a333fbecedc9a2d459e8f6a78eea77abc3f66b35155f8"
+    },
+    {
+      "key": "ground",
+      "file": "assets/art/ground.svg",
+      "kind": "terrain",
+      "width": 32,
+      "height": 32,
+      "bytes": 723,
+      "sha256": "e65ea96e95d800ecd788d67f0716bbe9da189ea01654d071abc00cddd496cc9c"
+    },
+    {
+      "key": "player",
+      "file": "assets/art/player.svg",
+      "kind": "character",
+      "width": 32,
+      "height": 32,
+      "bytes": 2455,
+      "sha256": "6288a4e7ba7b40688f0ef20e469f4d114a1e92434090d5a4257190d1d3197b07"
+    },
+    {
+      "key": "player-shovel",
+      "file": "assets/art/player-shovel.svg",
+      "kind": "character",
+      "width": 32,
+      "height": 32,
+      "bytes": 2385,
+      "sha256": "fa48f7ed7103eb6a6b6aa9f25681f98d0317dca3edab3775d8d6a3e20d07776b"
+    },
+    {
+      "key": "player-carry",
+      "file": "assets/art/player-carry.svg",
+      "kind": "character",
+      "width": 32,
+      "height": 32,
+      "bytes": 2911,
+      "sha256": "fa3188e0c31d7452ec2699e4cf7d1a8a5718fe7eef44c063dd77f0f30564d35d"
+    },
+    {
+      "key": "player-collapsed",
+      "file": "assets/art/player-collapsed.svg",
+      "kind": "character",
+      "width": 32,
+      "height": 32,
+      "bytes": 2402,
+      "sha256": "e8defed477bcf6d5b4d994447862bfbc8049ca3149756c0d686fc57d9f1334b0"
+    },
+    {
+      "key": "survivor",
+      "file": "assets/art/survivor.svg",
+      "kind": "character",
+      "width": 32,
+      "height": 32,
+      "bytes": 2209,
+      "sha256": "cb45c99cb416f350aa250d2b8aae76590cc3dc7757dc0f93d7fafc24c98586ae"
+    },
+    {
+      "key": "survivor-cold",
+      "file": "assets/art/survivor-cold.svg",
+      "kind": "character",
+      "width": 32,
+      "height": 32,
+      "bytes": 2210,
+      "sha256": "498e36d4f914fb7b1df4b36e5813be26627d886bfe49182817da6294ab0a32d2"
+    },
+    {
+      "key": "survivor-warm",
+      "file": "assets/art/survivor-warm.svg",
+      "kind": "character",
+      "width": 32,
+      "height": 32,
+      "bytes": 2154,
+      "sha256": "3afba549ac65816127b893c3527732281a9058a9ac1fe38bedb9409a9b9c5759"
+    },
+    {
+      "key": "survivor-rest",
+      "file": "assets/art/survivor-rest.svg",
+      "kind": "character",
+      "width": 32,
+      "height": 32,
+      "bytes": 2131,
+      "sha256": "c780cc60ea17cd6988679c21481a74d69ac34eccb0ae98b6853771f47438487f"
+    },
+    {
+      "key": "survivor-collapsed",
+      "file": "assets/art/survivor-collapsed.svg",
+      "kind": "character",
+      "width": 32,
+      "height": 32,
+      "bytes": 2321,
+      "sha256": "1ac7b80d14a3a20c91ce982bcdfbcef595e9f234de77d4466d127fa1181f4e70"
+    },
+    {
+      "key": "worker",
+      "file": "assets/art/worker.svg",
+      "kind": "character",
+      "width": 32,
+      "height": 32,
+      "bytes": 2178,
+      "sha256": "a64e93d373ab2b12bcd7868ee250b50b21a440496d2ad278b319c7a1d2cde338"
+    },
+    {
+      "key": "worker-stoker",
+      "file": "assets/art/worker-stoker.svg",
+      "kind": "character",
+      "width": 32,
+      "height": 32,
+      "bytes": 2523,
+      "sha256": "5b6be8258fdcfdab4257f335499e6f54c3180fb62cd30cd0a4906b280bdf7e62"
+    },
+    {
+      "key": "worker-cook",
+      "file": "assets/art/worker-cook.svg",
+      "kind": "character",
+      "width": 32,
+      "height": 32,
+      "bytes": 2396,
+      "sha256": "5d176de8dfe627e57ccbbabccc9f115ab522f5e95da71adf5ad80a0f974e5cd0"
+    },
+    {
+      "key": "worker-builder",
+      "file": "assets/art/worker-builder.svg",
+      "kind": "character",
+      "width": 32,
+      "height": 32,
+      "bytes": 2466,
+      "sha256": "12804f21d0057c847d6819e6545246c93bdad9fd766b3808c4d30238a382f46c"
+    },
+    {
+      "key": "worker-gatherer",
+      "file": "assets/art/worker-gatherer.svg",
+      "kind": "character",
+      "width": 32,
+      "height": 32,
+      "bytes": 2310,
+      "sha256": "95c8fe935d500eb2c2cc9982341ef86b22ca10828e5ccf8998f1d5e97dd6bcbd"
+    },
+    {
+      "key": "furnace",
+      "file": "assets/art/furnace.svg",
+      "kind": "building",
+      "width": 48,
+      "height": 48,
+      "bytes": 3179,
+      "sha256": "ec0af2b6ae6cb5e3045060c11a7f43ecd37b5ee9ca6a97d741d75d0683f29d79"
+    },
+    {
+      "key": "furnace-unlit",
+      "file": "assets/art/furnace-unlit.svg",
+      "kind": "building",
+      "width": 48,
+      "height": 48,
+      "bytes": 3112,
+      "sha256": "48bd591b4e511f76aa1aeaf0474872670659980cc098abef8f967e7c5ecf8490"
+    },
+    {
+      "key": "shelter",
+      "file": "assets/art/shelter.svg",
+      "kind": "building",
+      "width": 48,
+      "height": 48,
+      "bytes": 1649,
+      "sha256": "dc4a5584556643d6249945a45796baaa5b205d825ddc92b9c82c611afd8a5ef4"
+    },
+    {
+      "key": "workshop",
+      "file": "assets/art/workshop.svg",
+      "kind": "building",
+      "width": 48,
+      "height": 48,
+      "bytes": 2198,
+      "sha256": "0c4368cd12766ab02f9b38cc82f2d453cb573496e71616a95fb2e7b80d23b12d"
+    },
+    {
+      "key": "kitchen",
+      "file": "assets/art/kitchen.svg",
+      "kind": "building",
+      "width": 48,
+      "height": 48,
+      "bytes": 1481,
+      "sha256": "63616ca78ad31a342b82c67fc991855d709dea26a2cfbcfc34838aed472849e8"
+    },
+    {
+      "key": "signal-tower",
+      "file": "assets/art/signal-tower.svg",
+      "kind": "building",
+      "width": 48,
+      "height": 48,
+      "bytes": 1849,
+      "sha256": "68ff76f1311f6122e06356ed2332b4e0e55165344cfbeae6c6bc43eecaa5f7e0"
+    },
+    {
+      "key": "heater",
+      "file": "assets/art/heater.svg",
+      "kind": "building",
+      "width": 32,
+      "height": 32,
+      "bytes": 1233,
+      "sha256": "25fb92d46da97804e474e52182e98b05fcb8571b29babefc0ef5fc442b9fa4d9"
+    },
+    {
+      "key": "bridge",
+      "file": "assets/art/bridge.svg",
+      "kind": "building",
+      "width": 64,
+      "height": 64,
+      "bytes": 2184,
+      "sha256": "9192cc66c7fdc066bfa7fb84b43f01fd7d4fcbefe596b90e74e1aba7e1dc64a2"
+    },
+    {
+      "key": "build-pad",
+      "file": "assets/art/build-pad.svg",
+      "kind": "construction",
+      "width": 48,
+      "height": 48,
+      "bytes": 1588,
+      "sha256": "6ed3fa7ca72b830b7b2599e90faf1f325336b3ea10109ae8537526a2a1a2b0df"
+    },
+    {
+      "key": "build-pad-locked",
+      "file": "assets/art/build-pad-locked.svg",
+      "kind": "construction",
+      "width": 48,
+      "height": 48,
+      "bytes": 1690,
+      "sha256": "88896526cd52de9b89a8869d1c5c7af2aab154e40dcf4ebb83da6c7638618fcd"
+    },
+    {
+      "key": "scaffold",
+      "file": "assets/art/scaffold.svg",
+      "kind": "construction",
+      "width": 48,
+      "height": 48,
+      "bytes": 1754,
+      "sha256": "5154d4e3ddf939f32e980528b16a515217b05d180198c9f68a79a53d8bfe2387"
+    },
+    {
+      "key": "campfire",
+      "file": "assets/art/campfire.svg",
+      "kind": "building",
+      "width": 32,
+      "height": 32,
+      "bytes": 1789,
+      "sha256": "4d2d8f9f8c743ce151de185367647f2467cebd872e64e157f10f40283888b839"
+    },
+    {
+      "key": "res-wood",
+      "file": "assets/art/res-wood.svg",
+      "kind": "resource",
+      "width": 24,
+      "height": 24,
+      "bytes": 1026,
+      "sha256": "83b0a56a8d7131c3682229bce2497426b957c02dfbd3a5852ef29c3d77607788"
+    },
+    {
+      "key": "res-coal",
+      "file": "assets/art/res-coal.svg",
+      "kind": "resource",
+      "width": 24,
+      "height": 24,
+      "bytes": 898,
+      "sha256": "8d030c59ecd4eb98836993f6aff23e7a361bcad4d06128b314667a6b2da844d7"
+    },
+    {
+      "key": "res-food",
+      "file": "assets/art/res-food.svg",
+      "kind": "resource",
+      "width": 24,
+      "height": 24,
+      "bytes": 895,
+      "sha256": "67f4df4738db12ca79421f4aae4d0a5be2fb3768f6d2bce63b4ff8301b8bf53e"
+    },
+    {
+      "key": "res-scrap",
+      "file": "assets/art/res-scrap.svg",
+      "kind": "resource",
+      "width": 24,
+      "height": 24,
+      "bytes": 1332,
+      "sha256": "8fe4c09eee0e101293739294495e60230bf8c853d340967ec9a9de65353f8665"
+    },
+    {
+      "key": "clue-signpost",
+      "file": "assets/art/clue-signpost.svg",
+      "kind": "clue",
+      "width": 24,
+      "height": 24,
+      "bytes": 698,
+      "sha256": "02246698e7760853200efac5f82594380452cababd15ef889233e14966bd5370"
+    },
+    {
+      "key": "clue-footprints",
+      "file": "assets/art/clue-footprints.svg",
+      "kind": "clue",
+      "width": 24,
+      "height": 24,
+      "bytes": 860,
+      "sha256": "4d2a08ecd36677f3f6f288cba4e9f1fd3703f7b1d80a0faa1e7dfad6ef563fea"
+    },
+    {
+      "key": "clue-smoke",
+      "file": "assets/art/clue-smoke.svg",
+      "kind": "clue",
+      "width": 24,
+      "height": 24,
+      "bytes": 572,
+      "sha256": "c6eed4f51bd9ebe8b7d091d7786372d88985bf7450f8064f29d94da85ff9512d"
+    },
+    {
+      "key": "clue-structure-edge",
+      "file": "assets/art/clue-structure-edge.svg",
+      "kind": "clue",
+      "width": 24,
+      "height": 24,
+      "bytes": 794,
+      "sha256": "794082d64c99f753de313de05b10c407a65ce93a27a9d51a9e3d8f93d26c5716"
+    },
+    {
+      "key": "sled",
+      "file": "assets/art/sled.svg",
+      "kind": "item",
+      "width": 40,
+      "height": 24,
+      "bytes": 1032,
+      "sha256": "057cadffbdb8b0086d0e18b73c76a29c755426ea6c258d150bf4cb0e85b69a18"
+    },
+    {
+      "key": "shadow",
+      "file": "assets/art/shadow.svg",
+      "kind": "effect",
+      "width": 32,
+      "height": 12,
+      "bytes": 521,
+      "sha256": "f55eb0b347638f100378f629daf8887746bbd15aace880d4ee58269f5dccc30a"
+    },
+    {
+      "key": "blizzard-streaks",
+      "file": "assets/art/blizzard-streaks.svg",
+      "kind": "weather",
+      "width": 128,
+      "height": 128,
+      "bytes": 7748,
+      "sha256": "77220b521c3fdc40634a6a2bae2a1f3dc090a9b5c04f7134e5eb1a0b001bea53"
+    },
+    {
+      "key": "icon-wood",
+      "file": "assets/icons/wood.svg",
+      "kind": "hud-icon",
+      "width": 24,
+      "height": 24,
+      "bytes": 729,
+      "sha256": "de92ee30386b207dc017297fadfc7413dd557dc8391700201ad327825ec3b41a"
+    },
+    {
+      "key": "icon-coal",
+      "file": "assets/icons/coal.svg",
+      "kind": "hud-icon",
+      "width": 24,
+      "height": 24,
+      "bytes": 687,
+      "sha256": "d8e88b4cca363badfa27c165662d0dfe907546308b6a6bec69d825c6a9de6fe4"
+    },
+    {
+      "key": "icon-food",
+      "file": "assets/icons/food.svg",
+      "kind": "hud-icon",
+      "width": 24,
+      "height": 24,
+      "bytes": 594,
+      "sha256": "b103bf4c34f1e679fcf632e5386d43b3f165b2ddaaf88feeddd2e7ab949bc7f4"
+    },
+    {
+      "key": "icon-scrap",
+      "file": "assets/icons/scrap.svg",
+      "kind": "hud-icon",
+      "width": 24,
+      "height": 24,
+      "bytes": 1040,
+      "sha256": "02b1b9a1c61754bf3b07ae0dd63cfd4b89e540bf94b96660220e9bfdb07345d2"
+    },
+    {
+      "key": "icon-survivor",
+      "file": "assets/icons/survivor.svg",
+      "kind": "hud-icon",
+      "width": 24,
+      "height": 24,
+      "bytes": 444,
+      "sha256": "9c0e806c0cd30ae6de4d0bc1736fecf5e34db01ef97deb95093a55f27784ca71"
+    },
+    {
+      "key": "icon-worker",
+      "file": "assets/icons/worker.svg",
+      "kind": "hud-icon",
+      "width": 24,
+      "height": 24,
+      "bytes": 431,
+      "sha256": "cb81b8bea9c4dbd713661373a169ef210c0120d6636e75484429f358b25515c7"
+    },
+    {
+      "key": "icon-warmth",
+      "file": "assets/icons/warmth.svg",
+      "kind": "hud-icon",
+      "width": 24,
+      "height": 24,
+      "bytes": 471,
+      "sha256": "697c1e0b7253eb78b1abb2e2520ec8d10b87a6721dcbb406ee8cb6646e0de557"
+    },
+    {
+      "key": "icon-fuel",
+      "file": "assets/icons/fuel.svg",
+      "kind": "hud-icon",
+      "width": 24,
+      "height": 24,
+      "bytes": 456,
+      "sha256": "5dccaebb4aeeea46da8b923e9df28ea6e0d96a7bcf6f364a978d01428a04cf53"
+    },
+    {
+      "key": "icon-blizzard",
+      "file": "assets/icons/blizzard.svg",
+      "kind": "hud-icon",
+      "width": 24,
+      "height": 24,
+      "bytes": 781,
+      "sha256": "720a91e8f34a90d6cedd852b16bf27709ac6ff419a3ec3ffacceda2dd5ad8d5f"
+    },
+    {
+      "key": "icon-forecast",
+      "file": "assets/icons/forecast.svg",
+      "kind": "hud-icon",
+      "width": 24,
+      "height": 24,
+      "bytes": 545,
+      "sha256": "8cfb4bd0a2903ae5379f306165e8cb892043a77c2cb4dd021ca1cd84d44ab566"
+    },
+    {
+      "key": "icon-shovel",
+      "file": "assets/icons/shovel.svg",
+      "kind": "hud-icon",
+      "width": 24,
+      "height": 24,
+      "bytes": 488,
+      "sha256": "82db9293fc16da6d1963bb0c96ad1cad900402b5189bfea02576f8b15504862e"
+    },
+    {
+      "key": "icon-capacity",
+      "file": "assets/icons/capacity.svg",
+      "kind": "hud-icon",
+      "width": 24,
+      "height": 24,
+      "bytes": 500,
+      "sha256": "205ef9af29b76fbae537a781715d5bcc5415c10a2df45d2b125a0fdc5142a959"
+    },
+    {
+      "key": "icon-build",
+      "file": "assets/icons/build.svg",
+      "kind": "hud-icon",
+      "width": 24,
+      "height": 24,
+      "bytes": 594,
+      "sha256": "cc704b7c0244b76b143668811811a442f23a1f60b9e414a2290b2a88f7303a3d"
+    },
+    {
+      "key": "icon-lock",
+      "file": "assets/icons/lock.svg",
+      "kind": "hud-icon",
+      "width": 24,
+      "height": 24,
+      "bytes": 474,
+      "sha256": "585c25937f337e7c5dc3311840ec7611a53aa787bfb56ad728611a42aed6ebdb"
+    },
+    {
+      "key": "icon-check",
+      "file": "assets/icons/check.svg",
+      "kind": "hud-icon",
+      "width": 24,
+      "height": 24,
+      "bytes": 401,
+      "sha256": "a71b353a33159a0787925119cda03ef4e048e3e9bd0b244fcd89cb8189ab1e45"
+    },
+    {
+      "key": "icon-pause",
+      "file": "assets/icons/pause.svg",
+      "kind": "hud-icon",
+      "width": 24,
+      "height": 24,
+      "bytes": 334,
+      "sha256": "3988fcca9aacd5a6b820ade55b352b3091c989c53b9c126c4de3e7fc0e2ececf"
+    },
+    {
+      "key": "icon-sound",
+      "file": "assets/icons/sound.svg",
+      "kind": "hud-icon",
+      "width": 24,
+      "height": 24,
+      "bytes": 411,
+      "sha256": "cf24a0b17b0310b7b6aa86fbab1abd802058fdb8155770894a23ec093af88e18"
+    },
+    {
+      "key": "icon-mute",
+      "file": "assets/icons/mute.svg",
+      "kind": "hud-icon",
+      "width": 24,
+      "height": 24,
+      "bytes": 476,
+      "sha256": "d4a97834376790b0fa8c8933a7e5d8cdacf8f16ad6e2d7fa9bbb15288e508db6"
+    },
+    {
+      "key": "icon-sled",
+      "file": "assets/icons/sled.svg",
+      "kind": "hud-icon",
+      "width": 24,
+      "height": 24,
+      "bytes": 496,
+      "sha256": "bd02c5c184f238be4f14e13ef9d057518bc3e70eb866db2e041db0a0c39250ff"
+    }
+  ]
+}

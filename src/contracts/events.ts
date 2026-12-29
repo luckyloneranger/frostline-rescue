@@ -1,0 +1,70 @@
+// CONTRACTS-FROZEN: only the integrator may change files in src/contracts/.
+// Domain events emitted by the simulation (spec 11.7). Rendering, audio, tutorials and
+// telemetry subscribe to these; they MUST NOT infer one-time events by diffing state.
+import type {
+  BuildingType,
+  FailureReason,
+  ResourceBag,
+  ResourceType,
+  SnowDepth,
+  WorkerRole,
+} from './common';
+import type { ActionRejectReason, GameActionType } from './actions';
+
+interface EventBase {
+  /** Simulation tick on which the event happened. */
+  readonly tick: number;
+}
+
+export type DomainEvent = EventBase &
+  (
+    | { readonly type: 'SnowDepthReduced'; readonly x: number; readonly y: number; readonly depth: SnowDepth }
+    | { readonly type: 'TileRevealed'; readonly x: number; readonly y: number; readonly entityIds: readonly string[] }
+    | { readonly type: 'ResourceCollected'; readonly entityId: string; readonly resource: ResourceType; readonly amount: number; readonly remaining: number }
+    | { readonly type: 'InventoryFull' }
+    | { readonly type: 'ResourcesDeposited'; readonly resources: ResourceBag }
+    | { readonly type: 'SurvivorFound'; readonly survivorId: string }
+    | { readonly type: 'SurvivorWarmingStarted'; readonly survivorId: string }
+    | { readonly type: 'SurvivorRescued'; readonly survivorId: string }
+    | { readonly type: 'SurvivorSeparated'; readonly survivorId: string }
+    | { readonly type: 'SurvivorCollapsed'; readonly survivorId: string }
+    | { readonly type: 'SurvivorRecovered'; readonly survivorId: string }
+    | { readonly type: 'PlayerCollapsed' }
+    | { readonly type: 'BuildStarted'; readonly padId: string; readonly building: BuildingType; readonly level: number }
+    | { readonly type: 'BuildingCompleted'; readonly padId: string; readonly building: BuildingType; readonly level: number }
+    | { readonly type: 'ShovelUpgraded'; readonly level: number }
+    /** P1 additive (owner: product): the player attached the level's sled. */
+    | { readonly type: 'SledAttached'; readonly sledId: string }
+    /** P2 additive (FR-16): portable heater events. */
+    | { readonly type: 'PortableHeaterPicked'; readonly heaterId: string }
+    | { readonly type: 'PortableHeaterPlaced'; readonly heaterId: string; readonly x: number; readonly y: number }
+    | { readonly type: 'PortableHeaterExpired'; readonly heaterId: string }
+    /** P2 additive (FR-17): environmental hazards. */
+    | { readonly type: 'IceStageChanged'; readonly hazardId: string; readonly stage: 'cracked' | 'critical' | 'broken'; readonly x: number; readonly y: number }
+    | { readonly type: 'AvalancheWarning'; readonly hazardId: string; readonly warningSec: number }
+    | { readonly type: 'AvalancheFell'; readonly hazardId: string; readonly buried: boolean }
+    | { readonly type: 'WorkerAssigned'; readonly survivorId: string; readonly role: WorkerRole }
+    | { readonly type: 'FuelAdded'; readonly amount: number }
+    | { readonly type: 'FuelLow'; readonly threshold: number }
+    | { readonly type: 'FurnaceOut' }
+    | { readonly type: 'ForecastStarted'; readonly blizzardInSec: number }
+    | { readonly type: 'BlizzardStarted'; readonly durationSec: number }
+    | { readonly type: 'BlizzardEnded' }
+    | { readonly type: 'SnowDrifted'; readonly tiles: readonly { readonly x: number; readonly y: number }[] }
+    | { readonly type: 'CheckpointCreated' }
+    | { readonly type: 'CheckpointRestored' }
+    | { readonly type: 'LevelRestarted' }
+    | { readonly type: 'ObjectiveCompleted'; readonly objectiveId: string }
+    | { readonly type: 'TutorialPromptShown'; readonly promptId: string }
+    | { readonly type: 'TutorialPromptCompleted'; readonly promptId: string }
+    | { readonly type: 'LevelFailed'; readonly reason: FailureReason }
+    | { readonly type: 'LevelCompleted' }
+    | { readonly type: 'Paused' }
+    | { readonly type: 'Resumed' }
+    | { readonly type: 'ActionRejected'; readonly action: GameActionType | 'unknown'; readonly reason: ActionRejectReason }
+  );
+
+export type DomainEventType = DomainEvent['type'];
+
+/** Helper to narrow an event union member by type. */
+export type EventOf<T extends DomainEventType> = Extract<DomainEvent, { type: T }>;

@@ -1,0 +1,72 @@
+## npm run typecheck
+
+> frostline-rescue@0.1.0 typecheck
+> tsc --noEmit
+
+exit=0
+
+## npm test
+
+> frostline-rescue@0.1.0 test
+> vitest run
+
+
+ RUN  v5.1.2 ~/.kiro/crew/workspace/frostline-rescue
+
+ ✓ tests/unit/sim-purity.test.ts (25 tests) 13ms
+ ✓ tests/unit/terrain-resources/resources.test.ts (12 tests) 34ms
+ ✓ tests/unit/render-input/input.test.ts (17 tests) 16ms
+ ✓ tests/unit/base-flow/base-flow.test.ts (21 tests) 61ms
+ ✓ tests/unit/render-input/boundaries.test.ts (22 tests) 16ms
+ ✓ tests/simulation/sim-core.test.ts (11 tests) 29ms
+ ✓ tests/unit/render-input/camera.test.ts (7 tests) 8ms
+ ✓ tests/unit/survival/rescue.test.ts (9 tests) 10ms
+ ✓ tests/unit/hud-level/level1.test.ts (18 tests) 8ms
+ ✓ tests/unit/survival/furnace-weather.test.ts (10 tests) 6ms
+ ✓ tests/unit/hud-level/hud-model.test.ts (20 tests) 10ms
+ ✓ tests/unit/render-input/view-model.test.ts (13 tests) 8ms
+ ✓ tests/unit/fixed-step-runner.test.ts (3 tests) 2ms
+ ✓ tests/unit/hud-level/hud-dom.test.ts (7 tests) 6ms
+ ✓ tests/integration/playthrough.test.ts (3 tests) 360ms
+ ✓ tests/unit/survival/condition.test.ts (6 tests) 572ms
+   ✓ invariants and determinism (1)
+     ✓ condition stays within 0..100 and the same inputs give byte-identical state 568ms
+ ✓ tests/unit/terrain-resources/terrain.test.ts (24 tests) 862ms
+   ✓ snow clearing (spec 5.4, FR-03) (7)
+     ✓ walking a deep-snow row and back takes every tile deterministically from 3 to 0, depth stays 0..3 853ms
+
+ Test Files  17 passed (17)
+      Tests  228 passed (228)
+   Start at  16:25:36
+   Duration  1.03s (tests 78%, transform 10%, import 10%, worker 2%)
+
+exit=0
+
+## npm run build
+
+> frostline-rescue@0.1.0 build
+> tsc --noEmit && vite build
+
+vite v6.4.6 building for production...
+transforming...
+✓ 51 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                    0.56 kB │ gzip:   0.36 kB
+dist/assets/index-_-F9aiuE.js  1,555.58 kB │ gzip: 364.86 kB
+✓ built in 1.42s
+exit=0
+
+## PW_CHANNEL=chrome npm run test:e2e
+
+> frostline-rescue@0.1.0 test:e2e
+> playwright test
+
+
+Running 2 tests using 2 workers
+
+  ✓  1 [chromium-portrait] › tests/e2e/boot.spec.ts:3:1 › empty game boots, canvas renders and sim ticks (934ms)
+  ✓  2 [chromium-portrait] › tests/e2e/smoke.spec.ts:6:1 › Level 1 smoke: boots, HUD shows, keyboard and pointer movement, pause/resume (5.7s)
+
+  2 passed (10.4s)
+exit=0

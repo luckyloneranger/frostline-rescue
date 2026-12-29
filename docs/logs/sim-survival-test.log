@@ -1,0 +1,14 @@
+
+[1m[30m[46m RUN [49m[39m[22m [36mv5.1.2 [39m[90m~/.kiro/crew/workspace/frostline-rescue[39m
+
+ [32m✓[39m tests/unit/survival/furnace-weather.test.ts [2m([22m[2m10 tests[22m[2m)[22m[32m 5[2mms[22m[39m
+ [32m✓[39m tests/unit/survival/rescue.test.ts [2m([22m[2m9 tests[22m[2m)[22m[32m 6[2mms[22m[39m
+ [32m✓[39m tests/unit/survival/condition.test.ts [2m([22m[2m6 tests[22m[2m)[22m[33m 433[2mms[22m[39m
+   [32m✓[39m invariants and determinism [2m(1)[22m
+     [33m[2m✓[22m[39m condition stays within 0..100 and the same inputs give byte-identical state[33m 430[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m3 passed[39m[22m[90m (3)[39m
+[2m      Tests [22m [1m[32m25 passed[39m[22m[90m (25)[39m
+[2m   Start at [22m 16:16:43
+[2m   Duration [22m 542ms[2m (tests 89%, transform 5%, import 5%, worker 1%)[22m
+

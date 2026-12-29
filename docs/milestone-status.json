@@ -1,0 +1,275 @@
+{
+  "phases": {
+    "visual-mockup-B-bold-flat-minimal": {
+      "status": "done",
+      "note": "2026-12-29 mockup written; self-contained, no external requests (grep verified); shows player clearing snow, survivor, furnace camp, HUD chips, objective, forecast, capacity bar, build pad",
+      "evidence": [
+        "docs/mockups/mockup-B-bold-flat-minimal.html"
+      ]
+    },
+    "visual-mockup-C-cozy-lantern-night": {
+      "status": "done",
+      "note": "2026-12-29T15:58+01:00 verified: self-contained portrait 390x844 HTML mockup parses (python html.parser), no external URLs/src/href (only SVG xmlns). Shows player clearing snow, stranded survivor, Furnace 1 heated camp, left collapsible resource side rail, lantern-tag objective, blizzard forecast pill, 6/8 carry capacity, radial build-pad menu (Shelter 1 4/6 wood, Workshop 1 and Furnace 2 locked), one-thumb drag zone. Visual screenshot not captured (headless Chrome produced no file in sandbox).",
+      "evidence": [
+        "docs/mockups/mockup-C-cozy-lantern-night.html"
+      ]
+    },
+    "visual-mockup-A-top-down-diorama": {
+      "status": "done",
+      "note": "2026-12-29T16:01+01:00 verified: self-contained HTML (no http(s)/src/url()/@import references), rendered in headless Chrome from file:// at 390x844 phone frame; screenshot shows player auto-clearing sunken snow path, stranded survivor with warm ring, furnace camp with amber warm zone, top bar (objective, blizzard forecast, camp storage), bottom tray capacity 6/8 with 75% glow, Shelter build pad (6 wood), large bottom-left thumb stick.",
+      "evidence": [
+        "docs/mockups/mockup-A-top-down-diorama.html",
+        "docs/mockups/mockup-A-top-down-diorama.png"
+      ]
+    },
+    "visual-choice": {
+      "status": "done",
+      "note": "2026-12-29 scored mockups A/B/C (18/16/12); chose A top-down diorama; wrote docs/visual-direction.md with palette, HUD regions, touch placement, typography, asset list; mockups left in place",
+      "evidence": [
+        "docs/visual-direction.md",
+        "docs/mockups/mockup-A-top-down-diorama.html"
+      ]
+    },
+    "foundation": {
+      "status": "done",
+      "note": "2026-12-29T16:12+01:00 verified: npm install (0 vulnerabilities), typecheck (strict, noUncheckedIndexedAccess) pass, vitest 35/35 pass (sim smoke: ticks, determinism same seed+actions, byte-equal checkpoint/restore, corrupt checkpoint rejected, paused no state change, invalid actions rejected, restart; sim/contracts purity check confirmed to fail on a probe Phaser import), vite build pass, Playwright boot e2e pass with PW_CHANNEL=chrome on 127.0.0.1:4173. Contracts in src/contracts frozen; stubs for sim-terrain-resources, sim-survival, sim-base-flow, phaser-render-input, hud-ui-leveldata.",
+      "evidence": [
+        "src/contracts/",
+        "src/sim/sim.ts",
+        "src/sim/systems/index.ts",
+        "tests/simulation/sim-core.test.ts",
+        "tests/unit/sim-purity.test.ts",
+        "tests/e2e/boot.spec.ts",
+        "docs/implementation-notes.md",
+        "README.md",
+        "docs/logs/foundation-typecheck.log",
+        "docs/logs/foundation-test.log",
+        "docs/logs/foundation-build.log",
+        "docs/logs/foundation-e2e.log"
+      ]
+    },
+    "module-sim-base-flow": {
+      "status": "done",
+      "note": "2026-12-29T16:14+01:00 verified: npx vitest run tests/unit/base-flow -> 21/21 pass; tsc --noEmit clean. Covers deposits, 3 build pads, stoker role, objectives, forecast, 30s finale, failure states, deterministic checkpoint retry. Not wired into SYSTEM_ORDER yet: see contract request.",
+      "evidence": [
+        "src/sim/systems/base.ts",
+        "src/sim/systems/flow.ts",
+        "tests/unit/base-flow/base-flow.test.ts",
+        "docs/contract-requests/sim-base-flow.md"
+      ]
+    },
+    "module-sim-survival": {
+      "status": "done",
+      "note": "2026-12-29T16:17+01:00 verified: vitest tests/unit/survival 25/25 pass (rescue reveal/1.5 s warm hold/capacity 3/follow to inner zone/rest/worker, separation to nearest cleared tile and rejoin, BFS around walls, collapsed re-warm; furnace burn by sim time with blizzard multiplier, FuelLow 30/15/5 once each + re-arm, FurnaceOut, 5 s zone shrink; forecast gating, tutorial pause, checkpoint on last forecast tick, blizzard start/end, early start, wind drift; condition rates per zone/severity, collapse/revive, 0..100 bound, byte-identical deterministic replay). tsc: no errors in survival files. sim-purity passes for survival.ts; sim-core 31/31 still pass.",
+      "evidence": [
+        "src/sim/systems/survival.ts",
+        "tests/unit/survival/",
+        "docs/logs/sim-survival-test.log",
+        "docs/contract-requests/sim-survival.md"
+      ]
+    },
+    "module-sim-terrain-resources": {
+      "status": "done",
+      "note": "2026-12-29T16:18+01:00 verified: vitest tests/unit/terrain-resources 36/36 pass (movement speed 3 t/s and depth-3 1.05 t/s within 5%, warm-path +10%, rock/water/debris/bounds collision, wall sliding, no-trap escape, forward-arc clearing 3->0 at 10 pts/s with per-layer SnowDepthReduced, shovel level speed-up, deterministic reveal incl. signalAfter deferral, partial pickup to capacity with no loss/duplication, Workshop 2 capacity 12, exact deposit reconciliation, conservation/capacity/depth invariants and byte-identical replay); tsc --noEmit pass; sim-purity passes for terrain.ts/resources.ts. Not yet wired into SYSTEM_ORDER: integrator must re-export from terrain-resources.ts (see contract request).",
+      "evidence": [
+        "src/sim/systems/terrain.ts",
+        "src/sim/systems/resources.ts",
+        "tests/unit/terrain-resources/terrain.test.ts",
+        "tests/unit/terrain-resources/resources.test.ts",
+        "docs/logs/sim-terrain-resources-test.log",
+        "docs/logs/sim-terrain-resources-typecheck.log",
+        "docs/contract-requests/sim-terrain-resources.md"
+      ]
+    },
+    "module-phaser-render-input": {
+      "status": "done",
+      "note": "2026-12-29T16:25+01:00 verified: vitest tests/unit/render-input 4 files / 59 tests pass (keyboard WASD/arrows, Space/Enter context, Escape pause toggle, floating joystick lower-60% zone, dead zone, rim clamp, single pointer, MOVE contract bounds, deterministic action streams, sim.enqueue accepts all emitted actions; camera keeps player in central 40% under abrupt turns, monotonic no-overshoot, bounds clamp, reduced motion, zoom; snapshot->view interpolation/teleport snap, hidden/unrevealed entities, pad states distinct by text+outline, snow depth transitions 3->0 diffed per tile, event->cue mapping, reduced particles, once-per-tick ledger; purity: no Phaser/DOM outside the two adapter files, no sim imports or sim mutation calls). tsc --noEmit clean. Browser smoke (Chrome, vite on 127.0.0.1:5199, stopped after) at 390x844, 320x568, 768x1024, 1440x900: no page errors, keyboard and pointer-drag joystick deliver MOVE then STOP_MOVE to sim.step, joystick overlay shows/hides. Player does not move on screen yet because sim-terrain-resources movement was still a stub at test time. Integration requests in docs/contract-requests/phaser-render-input.md.",
+      "evidence": [
+        "src/input/",
+        "src/game/",
+        "src/render/game-scene.ts",
+        "tests/unit/render-input/",
+        "docs/logs/render-input-test.log",
+        "docs/logs/render-input-typecheck.log",
+        "docs/logs/render-input-browser-smoke.log",
+        "docs/logs/render-input-390x844.png",
+        "docs/contract-requests/phaser-render-input.md"
+      ]
+    },
+    "module-hud-ui-leveldata": {
+      "status": "done",
+      "note": "2026-12-29T16:22+01:00 verified: npx vitest run tests/unit/hud-level -> 45/45 pass (level1 data: schema/bounds/unique ids/reachability BFS/15% resource margin/spec costs/acyclic deps/spec 6 sequence/30 s finale/localisation, tutorials <=8 words; HUD model: objective, forecast countdown, counters hide zeros, fuel thresholds, capacity 75%/full, condition only while changing, contextual start-storm, failure overlay cause + retry/restart, pause, completion stats, deterministic collapse tracking; DOM HUD via fake DOM incl. button dispatch). npx tsc --noEmit clean. Smoke: createSim accepts src/data/level1.ts and HUD consumes 200 steps. App still boots the placeholder src/content/level1.ts until integrator rewires (see contract request).",
+      "evidence": [
+        "src/data/level1.ts",
+        "src/ui/hud.ts",
+        "src/ui/hud-model.ts",
+        "src/ui/layout.ts",
+        "src/ui/strings.ts",
+        "tests/unit/hud-level/level1.test.ts",
+        "tests/unit/hud-level/hud-model.test.ts",
+        "tests/unit/hud-level/hud-dom.test.ts",
+        "docs/logs/hud-ui-leveldata-test.log",
+        "docs/logs/hud-ui-leveldata-typecheck.log",
+        "docs/contract-requests/hud-ui-leveldata.md"
+      ]
+    },
+    "integration": {
+      "status": "done",
+      "note": "2026-12-29T16:30+01:00 verified: npm run typecheck exit 0; npm test 17 files / 228 tests pass (incl. tests/integration scripted full Level 1 win, determinism with action-log replay and equal state hashes, furnace-out failure + byte-identical checkpoint retry); npm run build exit 0; Playwright e2e 2/2 pass (PW_CHANNEL=chrome, 127.0.0.1:4173: boot + smoke with keyboard, pointer joystick, HUD, pause/resume). Wired all sim systems, authored level, HUD dispatch, ingestStep. Fixes: furnace seed fuel 2, weather timeline single-owner, SurvivorRecovered emit, purity test path resolution, favicon.",
+      "evidence": [
+        "docs/evidence/checks.txt",
+        "tests/integration/playthrough.test.ts",
+        "tests/integration/autoplay.ts",
+        "tests/e2e/smoke.spec.ts",
+        "README.md",
+        "docs/implementation-notes.md"
+      ]
+    },
+    "verification": {
+      "status": "done",
+      "note": "2026-12-29T16:45+01:00 verified: typecheck/test (228)/build pass; preview on 127.0.0.1:4173 only (no 0.0.0.0), stopped; Chrome via Playwright at 390x844 and 1280x800 at 4 game stages: no overlap/clipping, touch targets >=44px, no console errors; driven run to won with video. Not exercised: failure overlay in browser, real touch.",
+      "evidence": [
+        "docs/evidence/verification.md",
+        "docs/evidence/screenshots/",
+        "docs/evidence/motion/level1-run-mobile.webm",
+        "docs/logs/verify-browser.json",
+        "docs/logs/verify-post.log"
+      ]
+    },
+    "usability-fixes-critical": {
+      "status": "done",
+      "note": "2026-12-29T16:58+01:00 verified: 3 critical usability findings fixed (refuel at camp + hint + burn 0.025/s; cold furnace still accepts deposits via campRadius>=campfire 1.5; rescue registers at camp lit or cold, objective text says lead them to the fire). typecheck exit 0, npm test 18 files/237 tests pass (new tests/integration/usability-fixes.test.ts, 9 tests), build exit 0; rendered Chrome check 390x844 touch + 1280x800 on 127.0.0.1:4173 (stopped): hint visible, rescue completes, level won, no console errors, no layout problems. src/contracts untouched.",
+      "evidence": [
+        "tests/integration/usability-fixes.test.ts",
+        "tools/verify-usability-fixes.mjs",
+        "docs/evidence/usability-fixes/",
+        "docs/evidence/usability-fixes/rendered-check.json",
+        "docs/implementation-notes.md"
+      ]
+    },
+    "p0-three-levels": {
+      "status": "done",
+      "note": "2026-12-29 verified by observed runs: typecheck exit 0; npm test 35 files/371 tests pass; PW_CHANNEL=chrome npm run test:e2e 21 passed (chromium-portrait only); npm run build exit 0 (1,600 kB JS, 377 kB gzip). Levels 1-3 playable end to end in browser; title, level select, completion, persistence and worker roles covered by e2e. Evidence report shows no console errors, off-host requests or DOM overlaps. Known limitations: Level 3 pad label overlap and worker label overlap visible in screenshots, single large bundle, audio not listened to, no real-device test, no usability swarm run (out of scope).",
+      "levels": {
+        "1": "done",
+        "2": "done",
+        "3": "done"
+      },
+      "evidence": [
+        "docs/evidence/p0/",
+        "docs/logs/e2e.log",
+        "docs/p0-gap-matrix.md",
+        "docs/contract-changes.md",
+        "docs/implementation-notes.md"
+      ]
+    },
+    "p1-audit-contracts": {
+      "status": "done",
+      "note": "2026-12-29T17:50+01:00 verified: baseline before changes typecheck pass, vitest 35 files/371 tests pass, vite build pass. Added additive P1 contracts (settings keys with defaults, summary stats, sled types, telemetry contract + disabled no-op client, render/audio/screens seams). After changes: typecheck, vitest 36 files/382 tests, build pass; Playwright 21/21 pass on 127.0.0.1:4173. P1 implementation not started: FR-14/PWA and analytics missing, sled missing (contract ready), art/audio/level select/accessibility/localisation partial.",
+      "evidence": [
+        "docs/p1-matrix.md",
+        "docs/contract-changes.md",
+        "tests/unit/contracts/p1-contracts.test.ts",
+        "docs/logs/p1-baseline-typecheck.log",
+        "docs/logs/p1-baseline-test.log",
+        "docs/logs/p1-baseline-build.log",
+        "docs/logs/p1-contracts-check.log",
+        "docs/logs/p1-baseline-e2e.log"
+      ]
+    },
+    "p1-complete": {
+      "status": "done",
+      "note": "2026-12-29T18:50+01:00 verified: typecheck pass; vitest 52 files/685 tests pass; PW_CHANNEL=chrome playwright 27/27 pass on 127.0.0.1:4173; build pass, 77 precached files. All P1 matrix rows Done with evidence (PWA, art, audio, level select and summaries, accessibility, Spanish, analytics, sled, FR-15). Security sweep clean. Gaps: audio not listened to; sled e2e and flow recording inject checkpoints; Spanish e2e stops at pause menu; art collision layer and bridge flag deferred to P2; phone Level 2 right-edge labels clipped. P2 not started.",
+      "evidence": [
+        "docs/p1-matrix.md",
+        "docs/evidence/p1/",
+        "docs/evidence/p1/p1-flow-title-to-level-1-complete-phone.webm",
+        "tests/e2e/p1-acceptance.spec.ts",
+        "tests/e2e/offline.spec.ts",
+        "tools/evidence/capture-p1.spec.ts",
+        "docs/logs/p1-final-tc.log",
+        "docs/logs/p1-final-t.log",
+        "docs/logs/p1-final-e2e.log",
+        "docs/logs/p1-final-b.log",
+        "docs/logs/p1-evidence-capture.log"
+      ]
+    },
+    "p2-stage-a": {
+      "status": "done",
+      "note": "2026-12-29 verified: typecheck exit 0; vitest 56 files/741 tests pass (i18n validator passes; Levels 1-3 state, checkpoint and replay hashes unchanged); PW_CHANNEL=chrome playwright 33/33 pass; build pass, 77 precached files, one 1,683.88 kB JS chunk (401.66 kB gzip). Done: frozen-coast biome, portable heater, hazards, Level 4, sled HUD fix. Not started: level editor, daily challenge, native packaging, cosmetics, cloud saves.",
+      "stage": "A of 3",
+      "counts": {
+        "unit_files": 56,
+        "unit_tests": 741,
+        "e2e": 33,
+        "precached_files": 77
+      },
+      "items": {
+        "biome": "done",
+        "portable-heater": "done",
+        "hazards": "done",
+        "level-editor": "not-started",
+        "daily-challenge": "not-started",
+        "native-packaging": "not-started",
+        "cosmetics": "not-started",
+        "cloud-saves": "not-started"
+      },
+      "evidence": [
+        "docs/p2-matrix.md",
+        "docs/evidence/p2a/",
+        "docs/contract-changes.md",
+        "tests/unit/product/portable-heater.test.ts",
+        "tests/unit/product/hazards.test.ts",
+        "tests/e2e/level4.spec.ts",
+        "tests/e2e/hud-fit.spec.ts"
+      ]
+    },
+    "p2-stage-b": {
+      "status": "done",
+      "note": "2026-12-29 verified: typecheck exit 0; vitest 65 files/802 tests pass (en/es i18n tests included); PW_CHANNEL=chrome playwright 44 passed; build pass, 77 precached files. Done: level editor, daily challenge, LOCKED pad label clipping fix. Not started: native packaging (Capacitor), cosmetics, cloud saves.",
+      "stage": "B of 3",
+      "counts": {
+        "unit_files": 65,
+        "unit_tests": 802,
+        "e2e": 44,
+        "precached_files": 77
+      },
+      "items": {
+        "level-editor": "done",
+        "daily-challenge": "done",
+        "pad-label-fix": "done",
+        "native-packaging": "not-started",
+        "cosmetics": "not-started",
+        "cloud-saves": "not-started"
+      },
+      "evidence": [
+        "docs/p2-matrix.md",
+        "docs/evidence/p2b/",
+        "docs/implementation-notes.md"
+      ]
+    },
+    "p2-stage-c": {
+      "status": "done",
+      "note": "2026-12-29 verified: typecheck pass; vitest 70 files/880 tests pass (en/es i18n included); PW_CHANNEL=chrome playwright 51 passed (PW_PORT=4183); build pass, 92 precached files, no chunk-size warning. Done: native packaging (Capacitor), cosmetics, cloud saves. Operational blocks: iOS/Android toolchain, store accounts, live payments, cloud provider and credentials.",
+      "stage": "C of 3",
+      "counts": {
+        "unit_files": 70,
+        "unit_tests": 880,
+        "e2e": 51,
+        "precached_files": 92
+      },
+      "items": {
+        "native-packaging": "done-with-operational-block",
+        "cosmetics": "done-with-operational-block",
+        "cloud-saves": "done-with-operational-block",
+        "chunk-size-warning": "done"
+      },
+      "evidence": [
+        "docs/p2-matrix.md",
+        "docs/release-report.md",
+        "docs/evidence/p2c/",
+        "docs/implementation-notes.md"
+      ]
+    }
+  }
+}

@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<!-- BRIEF: Cold bedrock under the snow: slate blue rock with dark cracks. Source: tools/art/gen-art.mjs. Original Frostline Rescue art. -->
+<g id="rock"><rect x="0" y="0" width="32" height="32" fill="#24384A"/><ellipse cx="10" cy="9" rx="7" ry="4" fill="#2C445A"/><ellipse cx="24" cy="22" rx="6" ry="3.5" fill="#2C445A"/></g><g id="cracks"><path d="M10.38 10.31 l 4.63 3.04 l 4.11 -1.39" fill="none" stroke="#1D3142" stroke-width="0.9"/><path d="M16.81 8.41 l 5.04 2.01 l 4.2 -1.94" fill="none" stroke="#1D3142" stroke-width="0.9"/><path d="M23.97 8.2 l 4.76 2.81 l 3.5 -1.96" fill="none" stroke="#1D3142" stroke-width="0.9"/></g>
+</svg>

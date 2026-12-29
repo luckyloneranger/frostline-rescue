@@ -1,0 +1,50 @@
+
+> frostline-rescue@0.1.0 typecheck
+> tsc --noEmit
+
+
+> frostline-rescue@0.1.0 test
+> vitest run
+
+
+[1m[30m[46m RUN [49m[39m[22m [36mv5.1.2 [39m[90m~/.kiro/crew/workspace/frostline-rescue[39m
+
+ [32m✓[39m tests/unit/render-input/input.test.ts [2m([22m[2m17 tests[22m[2m)[22m[32m 15[2mms[22m[39m
+ [32m✓[39m tests/unit/sim-purity.test.ts [2m([22m[2m25 tests[22m[2m)[22m[32m 12[2mms[22m[39m
+ [32m✓[39m tests/unit/render-input/boundaries.test.ts [2m([22m[2m22 tests[22m[2m)[22m[32m 9[2mms[22m[39m
+ [32m✓[39m tests/unit/terrain-resources/resources.test.ts [2m([22m[2m12 tests[22m[2m)[22m[32m 69[2mms[22m[39m
+ [32m✓[39m tests/simulation/sim-core.test.ts [2m([22m[2m11 tests[22m[2m)[22m[32m 25[2mms[22m[39m
+ [32m✓[39m tests/unit/hud-level/hud-model.test.ts [2m([22m[2m20 tests[22m[2m)[22m[32m 4[2mms[22m[39m
+ [32m✓[39m tests/unit/survival/rescue.test.ts [2m([22m[2m9 tests[22m[2m)[22m[32m 6[2mms[22m[39m
+ [32m✓[39m tests/unit/base-flow/base-flow.test.ts [2m([22m[2m21 tests[22m[2m)[22m[32m 151[2mms[22m[39m
+ [32m✓[39m tests/unit/render-input/camera.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 8[2mms[22m[39m
+ [32m✓[39m tests/unit/hud-level/level1.test.ts [2m([22m[2m18 tests[22m[2m)[22m[32m 11[2mms[22m[39m
+ [32m✓[39m tests/unit/render-input/view-model.test.ts [2m([22m[2m13 tests[22m[2m)[22m[32m 7[2mms[22m[39m
+ [32m✓[39m tests/unit/hud-level/hud-dom.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 6[2mms[22m[39m
+ [32m✓[39m tests/unit/survival/furnace-weather.test.ts [2m([22m[2m10 tests[22m[2m)[22m[32m 5[2mms[22m[39m
+ [32m✓[39m tests/unit/fixed-step-runner.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 2[2mms[22m[39m
+ [32m✓[39m tests/integration/playthrough.test.ts [2m([22m[2m3 tests[22m[2m)[22m[33m 377[2mms[22m[39m
+ [32m✓[39m tests/unit/survival/condition.test.ts [2m([22m[2m6 tests[22m[2m)[22m[33m 629[2mms[22m[39m
+   [32m✓[39m invariants and determinism [2m(1)[22m
+     [33m[2m✓[22m[39m condition stays within 0..100 and the same inputs give byte-identical state[33m 622[2mms[22m[39m
+ [32m✓[39m tests/unit/terrain-resources/terrain.test.ts [2m([22m[2m24 tests[22m[2m)[22m[33m 914[2mms[22m[39m
+   [32m✓[39m snow clearing (spec 5.4, FR-03) [2m(7)[22m
+     [33m[2m✓[22m[39m walking a deep-snow row and back takes every tile deterministically from 3 to 0, depth stays 0..3[33m 908[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m17 passed[39m[22m[90m (17)[39m
+[2m      Tests [22m [1m[32m228 passed[39m[22m[90m (228)[39m
+[2m   Start at [22m 16:26:16
+[2m   Duration [22m 1.08s[2m (tests 81%, import 9%, transform 8%, worker 2%)[22m
+
+
+> frostline-rescue@0.1.0 build
+> tsc --noEmit && vite build
+
+vite v6.4.6 building for production...
+transforming...
+✓ 51 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                    0.56 kB │ gzip:   0.36 kB
+dist/assets/index-_-F9aiuE.js  1,555.58 kB │ gzip: 364.86 kB
+✓ built in 1.50s

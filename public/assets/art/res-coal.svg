@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+<!-- BRIEF: World coal cache half-dug from a snow mound; silhouette matches the HUD coal icon (spec 8). Source: tools/art/gen-art.mjs. Original Frostline Rescue art. -->
+<g id="mound"><ellipse cx="12" cy="19" rx="11" ry="4.4" fill="#C9D6EE" opacity="0.9"/><ellipse cx="12" cy="18.4" rx="10" ry="3.6" fill="#F6FBFE"/></g><g id="lumps"><ellipse cx="8" cy="15" rx="6" ry="4.6" fill="#2B3036"/><ellipse cx="16.5" cy="14" rx="5.6" ry="5" fill="#22262B"/><ellipse cx="12" cy="8.6" rx="5.4" ry="4.4" fill="#33383F"/><path d="M9 6.6 l3 -1.4 l2 1.6" fill="none" stroke="#7F93AA" stroke-width="0.9"/><circle cx="15" cy="11.6" r="0.9" fill="#8FA3B8"/><circle cx="6.4" cy="13.4" r="0.8" fill="#8FA3B8"/></g><g id="frost"><circle cx="19" cy="4" r="0.8" fill="#FFFFFF"/><circle cx="4" cy="9" r="0.6" fill="#FFFFFF"/></g>
+</svg>

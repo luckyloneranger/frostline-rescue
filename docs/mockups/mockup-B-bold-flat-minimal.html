@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Frostline Rescue - Mockup B: Bold Flat Minimal</title>
+<style>
+:root{--ink:#161A3D;--snow:#F3F6FF;--ice:#CFE0FF;--coral:#FF5A4E;--sun:#FFD23F;--mint:#2ED3A0;--violet:#6C4DFF}
+*{box-sizing:border-box;margin:0}
+body{background:#0c0e24;display:flex;justify-content:center;align-items:center;min-height:100vh;font-family:"Avenir Next",Arial Black,Arial,sans-serif;font-weight:800}
+.phone{position:relative;width:390px;height:844px;background:var(--snow);border-radius:44px;overflow:hidden;border:8px solid #000}
+svg.world{position:absolute;inset:0}
+.chip{position:absolute;background:var(--ink);color:#fff;border-radius:999px;display:flex;align-items:center;gap:8px;padding:6px 14px 6px 6px;font-size:18px;box-shadow:0 5px 0 rgba(22,26,61,.25)}
+.chip i{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-style:normal}
+.obj{top:50px;left:12px;right:12px;height:58px;background:var(--sun);color:var(--ink);padding:6px 16px 6px 8px;font-size:16px}
+.obj i{background:var(--ink);color:var(--sun);font-size:20px}
+.obj b{display:block;font-size:11px;letter-spacing:1px;opacity:.7}
+.obj .pr{margin-left:auto;background:var(--ink);color:var(--sun);border-radius:999px;padding:4px 12px;font-size:16px}
+.fc{top:118px;left:12px;background:var(--violet)}
+.fc i{background:#fff;color:var(--violet)}
+.fc small{font-size:11px;display:block;opacity:.85;line-height:1}
+.res{top:118px;right:12px;padding:6px 8px;gap:6px;background:#fff;color:var(--ink);border:3px solid var(--ink)}
+.res span{display:flex;align-items:center;gap:3px;font-size:16px}
+.res em{width:20px;height:20px;border-radius:6px;display:inline-block}
+.cap{left:50%;transform:translateX(-50%);bottom:132px;width:230px;background:var(--ink);padding:8px 14px;flex-direction:column;align-items:stretch;gap:4px;font-size:13px}
+.cap .row{display:flex;justify-content:space-between}
+.bar{height:16px;border-radius:99px;background:#3a3f78;overflow:hidden;display:flex}
+.bar s{display:block;height:100%}
+.cluster{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);display:flex;align-items:center;gap:14px}
+.btn{border-radius:50%;display:grid;place-items:center;border:0;color:#fff;box-shadow:0 7px 0 rgba(22,26,61,.3)}
+.btn.main{width:96px;height:96px;background:var(--coral)}
+.btn.sm{width:64px;height:64px;background:var(--ink)}
+.stick{position:absolute;left:34px;top:610px;width:110px;height:110px;border-radius:50%;background:rgba(22,26,61,.12);border:4px dashed rgba(22,26,61,.3)}
+.stick:after{content:"";position:absolute;left:34px;top:34px;width:42px;height:42px;border-radius:50%;background:rgba(22,26,61,.35)}
+.tag{position:absolute;background:#fff;color:var(--ink);border:3px solid var(--ink);border-radius:12px;padding:3px 9px;font-size:13px;white-space:nowrap}
+.sr{position:absolute;right:14px;top:560px;font-size:11px;color:var(--ink);opacity:.6}
+</style></head><body>
+<div class="phone" role="img" aria-label="Frostline Rescue portrait gameplay mockup, bold flat minimal">
+<svg class="world" viewBox="0 0 390 844" width="390" height="844">
+ <rect width="390" height="844" fill="#F3F6FF"/>
+ <!-- cleared path -->
+ <path d="M195 844 L195 520 Q195 430 120 380 L110 300" stroke="#fff" stroke-width="120" fill="none" stroke-linecap="round"/>
+ <path d="M195 520 Q260 470 300 470" stroke="#fff" stroke-width="90" fill="none" stroke-linecap="round"/>
+ <!-- snow drifts (uncleared) -->
+ <g fill="#CFE0FF"><circle cx="40" cy="520" r="70"/><circle cx="350" cy="640" r="80"/><circle cx="60" cy="760" r="60"/><circle cx="340" cy="250" r="75"/><circle cx="300" cy="400" r="46"/></g>
+ <g fill="#A9C4F5"><circle cx="30" cy="490" r="30"/><circle cx="360" cy="620" r="34"/><circle cx="330" cy="225" r="28"/></g>
+ <!-- trees -->
+ <g fill="#2B3A8C"><path d="M30 330l24-50 24 50z"/><path d="M60 360l20-42 20 42z"/><path d="M320 700l22-46 22 46z"/></g>
+ <!-- warm camp -->
+ <circle cx="115" cy="250" r="115" fill="#FFE9B8"/><circle cx="115" cy="250" r="80" fill="#FFD98A"/>
+ <!-- furnace -->
+ <rect x="80" y="215" width="70" height="64" rx="12" fill="#3B2F5C"/>
+ <rect x="94" y="232" width="42" height="30" rx="8" fill="#FF5A4E"/>
+ <path d="M115 226c-12 10-6 20 0 22 6-2 12-12 0-22z" fill="#FFD23F"/>
+ <rect x="100" y="190" width="14" height="30" rx="4" fill="#161A3D"/>
+ <!-- tent -->
+ <path d="M30 290l30-50 30 50z" fill="#2ED3A0"/>
+ <!-- build pad -->
+ <rect x="235" y="300" width="96" height="96" rx="16" fill="none" stroke="#6C4DFF" stroke-width="6" stroke-dasharray="14 10"/>
+ <rect x="248" y="313" width="70" height="70" rx="10" fill="#6C4DFF" opacity=".15"/>
+ <path d="M283 330v36M265 348h36" stroke="#6C4DFF" stroke-width="10" stroke-linecap="round"/>
+ <!-- survivor -->
+ <ellipse cx="300" cy="500" rx="26" ry="8" fill="#161A3D" opacity=".15"/>
+ <rect x="287" y="462" width="26" height="36" rx="12" fill="#FF5A4E"/>
+ <circle cx="300" cy="448" r="15" fill="#FFC9A0"/><rect x="285" y="432" width="30" height="10" rx="5" fill="#FFD23F"/>
+ <circle cx="300" cy="418" r="18" fill="#FF5A4E"/><path d="M300 408v12M300 424v2" stroke="#fff" stroke-width="4" stroke-linecap="round"/>
+ <!-- player -->
+ <ellipse cx="195" cy="578" rx="30" ry="9" fill="#161A3D" opacity=".18"/>
+ <rect x="178" y="530" width="34" height="46" rx="15" fill="#161A3D"/>
+ <circle cx="195" cy="518" r="18" fill="#FFC9A0"/><path d="M175 516a20 20 0 0 1 40 0z" fill="#6C4DFF"/>
+ <!-- shovel + snow burst -->
+ <path d="M212 548l32-34" stroke="#8A6A3D" stroke-width="7" stroke-linecap="round"/><path d="M240 506l16 8-10 14z" fill="#9AA6C2"/>
+ <g fill="#fff" stroke="#CFE0FF" stroke-width="3"><circle cx="258" cy="498" r="8"/><circle cx="272" cy="512" r="5"/><circle cx="250" cy="484" r="5"/></g>
+ <!-- off-screen/direction arrow to camp -->
+ <path d="M150 460 L120 400" stroke="#FF5A4E" stroke-width="0"/>
+</svg>
+<div class="chip obj"><i>&#9733;</i><div><b>OBJECTIVE</b>Rescue the survivor</div><span class="pr">0/1</span></div>
+<div class="chip fc"><i>&#10052;</i><div><small>BLIZZARD IN</small>02:30</div></div>
+<div class="chip res"><span><em style="background:#B5651D"></em>6</span><span><em style="background:#161A3D"></em>2</span><span><em style="background:#2ED3A0"></em>0</span></div>
+<div class="tag" style="left:236px;top:268px">Furnace? Build: 6 wood</div>
+<div class="tag" style="left:235px;top:520px;background:var(--coral);color:#fff;border-color:var(--coral)">Frozen! Rescue</div>
+<div class="tag" style="left:62px;top:362px;background:var(--sun)">&#9650; CAMP (heated)</div>
+<div class="stick"></div>
+<div class="chip cap"><div class="row"><span>CARRY</span><span>6 / 8</span></div><div class="bar"><s style="width:50%;background:#B5651D"></s><s style="width:25%;background:#fff"></s></div><div class="row" style="font-size:11px;opacity:.7"><span>WOOD 4</span><span>COAL 2</span></div></div>
+<div class="cluster">
+ <button class="btn sm" aria-label="Pause"><svg width="28" height="28"><rect x="6" y="4" width="6" height="20" rx="2" fill="#fff"/><rect x="16" y="4" width="6" height="20" rx="2" fill="#fff"/></svg></button>
+ <button class="btn main" aria-label="Build"><svg width="56" height="56"><path d="M10 44l22-22 8 8-22 22z" fill="#fff"/><path d="M34 12l10 10 6-6-10-10z" fill="#FFD23F"/></svg></button>
+ <button class="btn sm" aria-label="Bag"><svg width="30" height="30"><rect x="5" y="9" width="20" height="18" rx="6" fill="#fff"/><path d="M10 9a5 5 0 0 1 10 0" stroke="#fff" stroke-width="3" fill="none"/></svg></button>
+</div>
+</div></body></html>

@@ -1,0 +1,40 @@
+{
+  "errors": [],
+  "viewports": {
+    "mobile-390x844": {
+      "viewport": "390x844",
+      "checks": {
+        "furnaceBuilt": true,
+        "lowFuelHintShown": true,
+        "rescueRegistered": true,
+        "won": true
+      },
+      "problems": {
+        "lowFuel": [],
+        "rescued": [],
+        "end": []
+      },
+      "fuelText": "Fuel 20% · Bring coal to the fire",
+      "objectiveText": "Find the survivor, lead them to the fire",
+      "endPhase": "won"
+    },
+    "desktop-1280x800": {
+      "viewport": "1280x800",
+      "checks": {
+        "furnaceBuilt": true,
+        "lowFuelHintShown": true,
+        "rescueRegistered": true,
+        "won": true
+      },
+      "problems": {
+        "lowFuel": [],
+        "rescued": [],
+        "end": []
+      },
+      "fuelText": "Fuel 20% · Bring coal to the fire",
+      "objectiveText": "Find the survivor, lead them to the fire",
+      "endPhase": "won"
+    }
+  }
+}
+RENDERED CHECK PASS

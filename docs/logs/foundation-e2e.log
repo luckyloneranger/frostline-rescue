@@ -1,0 +1,10 @@
+
+> frostline-rescue@0.1.0 test:e2e
+> playwright test
+
+
+Running 1 test using 1 worker
+
+  ✓  1 [chromium-portrait] › tests/e2e/boot.spec.ts:3:1 › empty game boots, canvas renders and sim ticks (774ms)
+
+  1 passed (4.4s)

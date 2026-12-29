@@ -1,0 +1,26 @@
+
+Running 21 tests using 5 workers
+
+[1/21] [chromium-portrait] › tests/e2e/level3.spec.ts:15:3 › Level 3 boots and the player can move (phone)
+[2/21] [chromium-portrait] › tests/e2e/boot.spec.ts:3:1 › empty game boots, canvas renders and sim ticks
+[3/21] [chromium-portrait] › tests/e2e/persistence.spec.ts:16:1 › Continue after reload restores byte-identical state and the persisted retry checkpoint
+[4/21] [chromium-portrait] › tests/e2e/level2.spec.ts:7:3 › Level 2 boots, the player moves and a Cook prepares meals (phone)
+[5/21] [chromium-portrait] › tests/e2e/flow.spec.ts:10:3 › full flow: title -> Level 1 -> level select -> Level 2 -> Level 3 (phone)
+[6/21] [chromium-portrait] › tests/e2e/smoke.spec.ts:6:1 › Level 1 smoke: boots, HUD shows, keyboard and pointer movement, pause/resume
+[7/21] [chromium-portrait] › tests/e2e/persistence.spec.ts:53:1 › a damaged latest save falls back to the last valid save with a plain message
+[8/21] [chromium-portrait] › tests/e2e/flow.spec.ts:10:3 › full flow: title -> Level 1 -> level select -> Level 2 -> Level 3 (desktop)
+[9/21] [chromium-portrait] › tests/e2e/level3.spec.ts:15:3 › Level 3 boots and the player can move (desktop)
+[10/21] [chromium-portrait] › tests/e2e/persistence.spec.ts:92:1 › Reset progress needs confirmation and then clears progress
+[11/21] [chromium-portrait] › tests/e2e/flow.spec.ts:64:3 › failure shows a clear cause and retry restores the pre-finale checkpoint (level-1)
+[12/21] [chromium-portrait] › tests/e2e/ux-flow.spec.ts:11:3 › title, settings, Play, refresh and Continue (phone)
+[13/21] [chromium-portrait] › tests/e2e/flow.spec.ts:64:3 › failure shows a clear cause and retry restores the pre-finale checkpoint (level-2)
+[14/21] [chromium-portrait] › tests/e2e/flow.spec.ts:64:3 › failure shows a clear cause and retry restores the pre-finale checkpoint (level-3)
+[15/21] [chromium-portrait] › tests/e2e/ux-flow.spec.ts:11:3 › title, settings, Play, refresh and Continue (desktop)
+[16/21] [chromium-portrait] › tests/e2e/flow.spec.ts:91:1 › worker role selector assigns a Stoker who moves coal into the furnace
+[17/21] [chromium-portrait] › tests/e2e/level2.spec.ts:7:3 › Level 2 boots, the player moves and a Cook prepares meals (desktop)
+[18/21] [chromium-portrait] › tests/e2e/flow.spec.ts:113:1 › a hidden tab pauses the sim, then a compact resume overlay continues it
+[19/21] [chromium-portrait] › tests/e2e/flow.spec.ts:133:1 › keyboard-only navigation: title, settings, play, move, pause and resume
+[20/21] [chromium-portrait] › tests/e2e/flow.spec.ts:167:3 › touch › touch: tap Play, then drag the floating joystick to move
+[21/21] [chromium-portrait] › tests/e2e/flow.spec.ts:190:1 › pointer: mouse clicks drive menus and a mouse drag moves the player
+  21 passed (23.3s)
+EXIT 0

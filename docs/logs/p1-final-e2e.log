@@ -1,0 +1,36 @@
+
+> frostline-rescue@0.1.0 test:e2e
+> playwright test
+
+
+Running 27 tests using 5 workers
+
+  ✓   2 [chromium-portrait] › tests/e2e/boot.spec.ts:3:1 › empty game boots, canvas renders and sim ticks (1.6s)
+  ✓   6 [chromium-portrait] › tests/e2e/p1-acceptance.spec.ts:12:1 › each FR-15 setting applies immediately and survives a reload (914ms)
+  ✓   7 [chromium-portrait] › tests/e2e/p1-acceptance.spec.ts:54:1 › Spanish UI end to end: title, settings, HUD and pause menu (880ms)
+  ✓   4 [chromium-portrait] › tests/e2e/flow.spec.ts:10:3 › full flow: title -> Level 1 -> level select -> Level 2 -> Level 3 (phone) (3.5s)
+  ✓   1 [chromium-portrait] › tests/e2e/level3.spec.ts:15:3 › Level 3 boots and the player can move (phone) (3.7s)
+  ✓   8 [chromium-portrait] › tests/e2e/p1-acceptance.spec.ts:76:1 › Level 2: the sled attaches once Workshop 1 is built and raises capacity (557ms)
+  ✓   9 [chromium-portrait] › tests/e2e/flow.spec.ts:10:3 › full flow: title -> Level 1 -> level select -> Level 2 -> Level 3 (desktop) (1.7s)
+  ✓  12 [chromium-portrait] › tests/e2e/flow.spec.ts:64:3 › failure shows a clear cause and retry restores the pre-finale checkpoint (level-1) (733ms)
+  ✓  10 [chromium-portrait] › tests/e2e/level3.spec.ts:15:3 › Level 3 boots and the player can move (desktop) (2.8s)
+  ✓  11 [chromium-portrait] › tests/e2e/p1-acceptance.spec.ts:100:1 › analytics is off by default and sends no network requests when turned on (2.5s)
+  ✓  13 [chromium-portrait] › tests/e2e/flow.spec.ts:64:3 › failure shows a clear cause and retry restores the pre-finale checkpoint (level-2) (701ms)
+  ✓   5 [chromium-portrait] › tests/e2e/level2.spec.ts:7:3 › Level 2 boots, the player moves and a Cook prepares meals (phone) (7.0s)
+  ✓  16 [chromium-portrait] › tests/e2e/flow.spec.ts:64:3 › failure shows a clear cause and retry restores the pre-finale checkpoint (level-3) (928ms)
+  ✓   3 [chromium-portrait] › tests/e2e/offline.spec.ts:6:1 › after one online load the game works fully offline (title, settings, saves, levels 1-3) (8.0s)
+  ✓  14 [chromium-portrait] › tests/e2e/persistence.spec.ts:16:1 › Continue after reload restores byte-identical state and the persisted retry checkpoint (1.5s)
+  ✓  19 [chromium-portrait] › tests/e2e/offline.spec.ts:76:1 › the manifest is served and the page is installable-ready (340ms)
+  ✓  20 [chromium-portrait] › tests/e2e/persistence.spec.ts:53:1 › a damaged latest save falls back to the last valid save with a plain message (1.4s)
+  ✓  21 [chromium-portrait] › tests/e2e/ux-flow.spec.ts:11:3 › title, settings, Play, refresh and Continue (phone) (1.8s)
+  ✓  18 [chromium-portrait] › tests/e2e/flow.spec.ts:91:1 › worker role selector assigns a Stoker who moves coal into the furnace (2.6s)
+  ✓  22 [chromium-portrait] › tests/e2e/persistence.spec.ts:92:1 › Reset progress needs confirmation and then clears progress (1.0s)
+  ✓  15 [chromium-portrait] › tests/e2e/smoke.spec.ts:6:1 › Level 1 smoke: boots, HUD shows, keyboard and pointer movement, pause/resume (5.3s)
+  ✓  23 [chromium-portrait] › tests/e2e/ux-flow.spec.ts:11:3 › title, settings, Play, refresh and Continue (desktop) (1.8s)
+  ✓  24 [chromium-portrait] › tests/e2e/flow.spec.ts:113:1 › a hidden tab pauses the sim, then a compact resume overlay continues it (2.4s)
+  ✓  17 [chromium-portrait] › tests/e2e/level2.spec.ts:7:3 › Level 2 boots, the player moves and a Cook prepares meals (desktop) (6.1s)
+  ✓  25 [chromium-portrait] › tests/e2e/flow.spec.ts:133:1 › keyboard-only navigation: title, settings, play, move, pause and resume (2.1s)
+  ✓  26 [chromium-portrait] › tests/e2e/flow.spec.ts:167:3 › touch › touch: tap Play, then drag the floating joystick to move (2.4s)
+  ✓  27 [chromium-portrait] › tests/e2e/flow.spec.ts:190:1 › pointer: mouse clicks drive menus and a mouse drag moves the player (1.9s)
+
+  27 passed (24.4s)

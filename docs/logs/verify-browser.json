@@ -1,0 +1,242 @@
+{
+  "layouts": {
+    "mobile-390x844": {
+      "start": {
+        "viewport": "390x844",
+        "elements": [
+          "game-root 390x844@0,0",
+          "hud 390x844@0,0",
+          "hud-objective 170x40@12,24",
+          "hud-capacity 190x24@100,788",
+          "hud-pause 44x44@334,88",
+          "hud-live 1x1@0,0"
+        ],
+        "buttons": [
+          {
+            "id": "hud-pause",
+            "w": 44,
+            "h": 44
+          }
+        ],
+        "problems": []
+      },
+      "rescued": {
+        "viewport": "390x844",
+        "elements": [
+          "game-root 390x844@0,0",
+          "hud 390x844@0,0",
+          "hud-objective 170x40@12,24",
+          "hud-counters 128x56@250,24",
+          "hud-fuel 108x15@260,57",
+          "hud-capacity 190x24@100,788",
+          "hud-pause 44x44@334,88",
+          "hud-live 1x1@0,0"
+        ],
+        "buttons": [
+          {
+            "id": "hud-pause",
+            "w": 44,
+            "h": 44
+          }
+        ],
+        "problems": [
+          "overlap: hud-counters x hud-fuel (108x15)"
+        ]
+      },
+      "forecast": {
+        "viewport": "390x844",
+        "elements": [
+          "game-root 390x844@0,0",
+          "hud 390x844@0,0",
+          "hud-objective 130x40@12,24",
+          "hud-forecast 90x32@150,24",
+          "hud-counters 128x56@250,24",
+          "hud-fuel 108x15@260,57",
+          "hud-capacity 190x24@100,788",
+          "hud-context-action 84x84@294,728",
+          "hud-pause 44x44@334,88",
+          "hud-live 1x1@0,0"
+        ],
+        "buttons": [
+          {
+            "id": "hud-context-action",
+            "w": 84,
+            "h": 83.984375
+          },
+          {
+            "id": "hud-pause",
+            "w": 44,
+            "h": 44
+          }
+        ],
+        "problems": [
+          "overlap: hud-counters x hud-fuel (108x15)"
+        ]
+      },
+      "blizzard": {
+        "viewport": "390x844",
+        "elements": [
+          "game-root 390x844@0,0",
+          "hud 390x844@0,0",
+          "hud-objective 130x40@12,24",
+          "hud-forecast 90x32@150,24",
+          "hud-counters 128x56@250,24",
+          "hud-fuel 108x15@260,57",
+          "hud-capacity 190x24@100,788",
+          "hud-pause 44x44@334,88",
+          "hud-live 1x1@0,0"
+        ],
+        "buttons": [
+          {
+            "id": "hud-pause",
+            "w": 44,
+            "h": 44
+          }
+        ],
+        "problems": [
+          "overlap: hud-counters x hud-fuel (108x15)"
+        ]
+      }
+    },
+    "desktop-1280x800": {
+      "start": {
+        "viewport": "1280x800",
+        "elements": [
+          "game-root 1280x800@0,0",
+          "hud 1280x800@0,0",
+          "hud-objective 558x38@39,23",
+          "hud-capacity 624x23@328,747",
+          "hud-pause 144x44@1096,83",
+          "hud-live 1x1@0,0"
+        ],
+        "buttons": [
+          {
+            "id": "hud-pause",
+            "w": 144.40625,
+            "h": 44
+          }
+        ],
+        "problems": []
+      },
+      "rescued": {
+        "viewport": "1280x800",
+        "elements": [
+          "game-root 1280x800@0,0",
+          "hud 1280x800@0,0",
+          "hud-objective 558x38@39,23",
+          "hud-counters 420x53@821,23",
+          "hud-fuel 400x15@831,56",
+          "hud-capacity 624x23@328,747",
+          "hud-pause 144x44@1096,83",
+          "hud-live 1x1@0,0"
+        ],
+        "buttons": [
+          {
+            "id": "hud-pause",
+            "w": 144.40625,
+            "h": 44
+          }
+        ],
+        "problems": [
+          "text overflow: hud-live scrollW 34 > 1",
+          "overlap: hud-counters x hud-fuel (400x15)"
+        ]
+      },
+      "forecast": {
+        "viewport": "1280x800",
+        "elements": [
+          "game-root 1280x800@0,0",
+          "hud 1280x800@0,0",
+          "hud-objective 427x38@39,23",
+          "hud-forecast 295x30@492,23",
+          "hud-counters 420x53@821,23",
+          "hud-fuel 400x15@831,56",
+          "hud-capacity 624x23@328,747",
+          "hud-context-action 276x80@965,690",
+          "hud-pause 144x44@1096,83",
+          "hud-live 1x1@0,0"
+        ],
+        "buttons": [
+          {
+            "id": "hud-context-action",
+            "w": 275.6875,
+            "h": 79.609375
+          },
+          {
+            "id": "hud-pause",
+            "w": 144.40625,
+            "h": 44
+          }
+        ],
+        "problems": [
+          "text overflow: hud-live scrollW 34 > 1",
+          "overlap: hud-counters x hud-fuel (400x15)"
+        ]
+      },
+      "blizzard": {
+        "viewport": "1280x800",
+        "elements": [
+          "game-root 1280x800@0,0",
+          "hud 1280x800@0,0",
+          "hud-objective 427x38@39,23",
+          "hud-forecast 295x30@492,23",
+          "hud-counters 420x53@821,23",
+          "hud-fuel 400x15@831,56",
+          "hud-capacity 624x23@328,747",
+          "hud-pause 144x44@1096,83",
+          "hud-live 1x1@0,0"
+        ],
+        "buttons": [
+          {
+            "id": "hud-pause",
+            "w": 144.40625,
+            "h": 44
+          }
+        ],
+        "problems": [
+          "text overflow: hud-live scrollW 34 > 1",
+          "overlap: hud-counters x hud-fuel (400x15)"
+        ]
+      }
+    }
+  },
+  "errors": [],
+  "run": {
+    "snow0": 419,
+    "final": {
+      "phase": "won",
+      "tick": 2349,
+      "log": [
+        "SnowDepthReduced@54",
+        "TileRevealed@99",
+        "ResourceCollected@99",
+        "ResourcesDeposited@137",
+        "BuildStarted@213",
+        "FuelAdded@243",
+        "BuildingCompleted@243",
+        "FuelLow@243",
+        "ObjectiveCompleted@243",
+        "SurvivorFound@341",
+        "SurvivorWarmingStarted@341",
+        "SurvivorRescued@429",
+        "SurvivorRecovered@459",
+        "InventoryFull@635",
+        "ForecastStarted@1349",
+        "WorkerAssigned@1350",
+        "BlizzardStarted@1749",
+        "SnowDrifted@1849",
+        "BlizzardEnded@2349",
+        "LevelCompleted@2349"
+      ],
+      "snow": 247,
+      "stage": "cleared"
+    },
+    "shots": [
+      "clearing",
+      "building",
+      "rescue",
+      "blizzard",
+      "complete"
+    ]
+  }
+}

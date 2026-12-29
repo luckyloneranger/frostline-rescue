@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+<!-- BRIEF: HUD icon, forecast: cloud with falling snow (forecast). Source: tools/art/gen-art.mjs. Original Frostline Rescue art. -->
+<ellipse cx="9" cy="10" rx="5" ry="4" fill="#C9D6EE"/><ellipse cx="15" cy="9" rx="6" ry="5" fill="#F6FBFE"/><rect x="4" y="10" width="16" height="4" fill="#F6FBFE" rx="2"/><circle cx="8" cy="18" r="1.2" fill="#F6FBFE"/><circle cx="12.5" cy="20.5" r="1.2" fill="#F6FBFE"/><circle cx="17" cy="18" r="1.2" fill="#F6FBFE"/>
+</svg>

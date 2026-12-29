@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="12" viewBox="0 0 32 12">
+<!-- BRIEF: Soft contact shadow ellipse under characters and items (lit from the top-left). Source: tools/art/gen-art.mjs. Original Frostline Rescue art. -->
+<defs><radialGradient id="s" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#1D3142" stop-opacity="0.55"/><stop offset="1" stop-color="#1D3142" stop-opacity="0"/></radialGradient></defs>
+<g id="shadow"><ellipse cx="16" cy="6" rx="15" ry="5.5" fill="url(#s)"/></g>
+</svg>

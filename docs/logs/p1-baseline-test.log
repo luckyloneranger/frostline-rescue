@@ -1,0 +1,61 @@
+
+> frostline-rescue@0.1.0 test
+> vitest run
+
+
+[1m[30m[46m RUN [49m[39m[22m [36mv5.1.2 [39m[90m~/.kiro/crew/workspace/frostline-rescue[39m
+
+ [32m✓[39m tests/unit/base-flow/base-flow.test.ts [2m([22m[2m21 tests[22m[2m)[22m[32m 86[2mms[22m[39m
+ [32m✓[39m tests/integration/level2-mechanics.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 111[2mms[22m[39m
+ [32m✓[39m tests/unit/terrain-resources/resources.test.ts [2m([22m[2m12 tests[22m[2m)[22m[32m 42[2mms[22m[39m
+ [32m✓[39m tests/simulation/heaters-roles.test.ts [2m([22m[2m9 tests[22m[2m)[22m[32m 78[2mms[22m[39m
+ [32m✓[39m tests/integration/playthrough.test.ts [2m([22m[2m3 tests[22m[2m)[22m[33m 510[2mms[22m[39m
+ [32m✓[39m tests/unit/hud-level/session-visibility.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 24[2mms[22m[39m
+ [32m✓[39m tests/simulation/sim-core.test.ts [2m([22m[2m11 tests[22m[2m)[22m[32m 32[2mms[22m[39m
+ [32m✓[39m tests/integration/e2e-fixtures.test.ts [2m([22m[2m8 tests[22m[2m)[22m[33m 593[2mms[22m[39m
+ [32m✓[39m tests/simulation/persisted-refresh.test.ts [2m([22m[2m3 tests[22m[2m)[22m[33m 539[2mms[22m[39m
+ [32m✓[39m tests/unit/persist/save-store.test.ts [2m([22m[2m25 tests[22m[2m)[22m[32m 22[2mms[22m[39m
+ [32m✓[39m tests/unit/render-input/input.test.ts [2m([22m[2m17 tests[22m[2m)[22m[32m 14[2mms[22m[39m
+ [32m✓[39m tests/unit/survival/condition.test.ts [2m([22m[2m6 tests[22m[2m)[22m[33m 724[2mms[22m[39m
+   [32m✓[39m invariants and determinism [2m(1)[22m
+     [33m[2m✓[22m[39m condition stays within 0..100 and the same inputs give byte-identical state[33m 720[2mms[22m[39m
+ [32m✓[39m tests/integration/usability-fixes.test.ts [2m([22m[2m9 tests[22m[2m)[22m[32m 20[2mms[22m[39m
+ [32m✓[39m tests/content/validate-level.test.ts [2m([22m[2m14 tests[22m[2m)[22m[32m 14[2mms[22m[39m
+ [32m✓[39m tests/unit/survival/furnace-weather.test.ts [2m([22m[2m10 tests[22m[2m)[22m[32m 10[2mms[22m[39m
+ [32m✓[39m tests/unit/render-input/boundaries.test.ts [2m([22m[2m22 tests[22m[2m)[22m[32m 11[2mms[22m[39m
+ [32m✓[39m tests/unit/hud-level/shell-flow.test.ts [2m([22m[2m8 tests[22m[2m)[22m[32m 10[2mms[22m[39m
+ [32m✓[39m tests/content/level3-content.test.ts [2m([22m[2m14 tests[22m[2m)[22m[32m 9[2mms[22m[39m
+ [32m✓[39m tests/content/level2.test.ts [2m([22m[2m11 tests[22m[2m)[22m[32m 10[2mms[22m[39m
+ [32m✓[39m tests/unit/sim-purity.test.ts [2m([22m[2m26 tests[22m[2m)[22m[32m 11[2mms[22m[39m
+ [32m✓[39m tests/unit/render-input/camera.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 9[2mms[22m[39m
+ [32m✓[39m tests/unit/survival/rescue.test.ts [2m([22m[2m9 tests[22m[2m)[22m[32m 7[2mms[22m[39m
+ [32m✓[39m tests/unit/hud-level/hud-model.test.ts [2m([22m[2m20 tests[22m[2m)[22m[32m 6[2mms[22m[39m
+ [32m✓[39m tests/unit/hud-level/hud-dom.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 6[2mms[22m[39m
+ [32m✓[39m tests/unit/render-input/view-model.test.ts [2m([22m[2m13 tests[22m[2m)[22m[32m 8[2mms[22m[39m
+ [32m✓[39m tests/unit/hud-level/level1.test.ts [2m([22m[2m18 tests[22m[2m)[22m[32m 10[2mms[22m[39m
+ [32m✓[39m tests/content/registry-validate.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 7[2mms[22m[39m
+ [32m✓[39m tests/unit/persist/progression.test.ts [2m([22m[2m8 tests[22m[2m)[22m[32m 5[2mms[22m[39m
+ [32m✓[39m tests/unit/hud-level/workers-panel.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 3[2mms[22m[39m
+ [32m✓[39m tests/unit/fixed-step-runner.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 3[2mms[22m[39m
+ [32m✓[39m tests/unit/audio/plan.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 2[2mms[22m[39m
+ [32m✓[39m tests/unit/persist/shell-loading-mute.test.ts [2m([22m[2m1 test[22m[2m)[22m[32m 3[2mms[22m[39m
+ [32m✓[39m tests/integration/level3-playthrough.test.ts [2m([22m[2m4 tests[22m[2m)[22m[33m 1138[2mms[22m[39m
+   [32m✓[39m Level 3 integrated playthrough [2m(4)[22m
+     [33m[2m✓[22m[39m is deterministic: same inputs give the same hashes, end state and replay[33m 548[2mms[22m[39m
+     [33m[2m✓[22m[39m fails clearly (furnace out in the whiteout) and retries deterministically from the checkpoint[33m 315[2mms[22m[39m
+ [32m✓[39m tests/unit/terrain-resources/terrain.test.ts [2m([22m[2m24 tests[22m[2m)[22m[33m 1333[2mms[22m[39m
+   [32m✓[39m snow clearing (spec 5.4, FR-03) [2m(7)[22m
+     [33m[2m✓[22m[39m walking a deep-snow row and back takes every tile deterministically from 3 to 0, depth stays 0..3[33m 1324[2mms[22m[39m
+ [32m✓[39m tests/integration/level2-playthrough.test.ts [2m([22m[2m5 tests[22m[2m)[22m[33m 1464[2mms[22m[39m
+   [32m✓[39m Level 2 integrated playthrough [2m(5)[22m
+     [33m[2m✓[22m[39m is deterministic: identical action logs, hashes and replay end state[33m 716[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m35 passed[39m[22m[90m (35)[39m
+[2m      Tests [22m [1m[32m371 passed[39m[22m[90m (371)[39m
+[2m   Start at [22m 17:41:59
+[2m   Duration [22m 1.65s[2m (tests 86%, import 7%, transform 6%, worker 1%)[22m
+
+[2m    Isolate [22m [33m35 workers spawned[39m[2m · ~101ms startup each (spawn + environment, per file)[22m
+[2m            [22m [2mat least ~292ms faster with [22m[33misolate: false[39m[2m — reuses workers across files instead of one per file[22m
+
+EXIT 0

@@ -1,0 +1,102 @@
+// P1 product strings (owner: product): level select cards, completion summary, sled hints and
+// the shell/HUD labels that used to be hard-coded. One table so the localisation owner can move
+// it into locale files. Keys use the levels.*, summary.* and sled.* prefixes (docs/p1-matrix.md);
+// a few existing-namespace keys (hud.*, workers.*) replace literals in product-owned files.
+// Placeholders use {name} and are filled by `fmt`.
+import { registerStrings, t } from '../ui/strings';
+
+export const PRODUCT_STRINGS_EN: Readonly<Record<string, string>> = {
+  // Level select cards.
+  'levels.number': 'Level {n}',
+  'levels.suffix.done': ' (done)',
+  'levels.suffix.locked': ' (locked)',
+  'levels.tagline.level-1': 'Light the first fire and bring one survivor home.',
+  'levels.tagline.level-2': 'Pick a road north and repair the broken bridge.',
+  'levels.tagline.level-3': 'Cross the pass to a silent weather station.',
+  'levels.tagline.level-4': 'Cross thin ice on a frozen coast before the sea storm.',
+  'levels.lockedHint': 'Finish {prev} to unlock',
+  'levels.notCleared': 'Not cleared yet',
+  'levels.noSummary': 'Play again to record your best run',
+  'levels.best.rescued': 'Best rescued',
+  'levels.best.time': 'Best time',
+  'levels.best.caches': 'Optional caches',
+  'levels.best.camp': 'Camp condition',
+  'levels.feature.sled': 'A sled is parked somewhere here',
+
+  // Completion summary.
+  'summary.rescued': 'Survivors rescued',
+  'summary.time': 'Completion time',
+  'summary.caches': 'Optional caches found',
+  'summary.camp': 'Camp condition',
+  'summary.count': '{a}/{b}',
+  'summary.campValue': '{state} \u00b7 fuel {pct}%',
+  'summary.camp.blazing': 'Blazing',
+  'summary.camp.steady': 'Steady',
+  'summary.camp.low': 'Low on fuel',
+  'summary.camp.embers': 'Down to embers',
+  'summary.highlight.allCaches': 'You found every optional cache',
+  'summary.highlight.sled': 'The sled hauled extra supplies',
+  'summary.highlight.blazing': 'The fire is still blazing',
+  'summary.note.firstClear': 'First clear!',
+  'summary.note.newBest': 'New best time!',
+  'summary.note.best': 'Best time {time}',
+  'summary.btn.next': 'Next level',
+  'summary.btn.replay': 'Replay',
+  'summary.btn.levels': 'Level select',
+
+  // Sled.
+  'heater.hint': 'Walk onto the heater to pick it up',
+  'heater.carried': 'Heater ready. Tap Place heater.',
+  'heater.place': 'Place heater',
+  'heater.placed': 'Heater warm: {n}s left',
+  'heater.expired': 'Heater burnt out',
+  'heater.pickedAnnounce': 'Portable heater picked up. Place it to make a warm zone.',
+  'heater.placedAnnounce': 'Heater placed. Stay close to keep warm.',
+  'heater.expiredAnnounce': 'The portable heater burnt out.',
+  'hazard.iceCracked': 'Cracked ice: {n} crossings left',
+  'hazard.iceCritical': 'Ice about to break. Do not cross.',
+  'hazard.avalancheWarning': 'Avalanche in {n}s. Leave the zone.',
+  'hazard.iceCrackedAnnounce': 'The ice cracked. It will break after a few more crossings.',
+  'hazard.iceCriticalAnnounce': 'Warning: the ice is about to break. Do not cross it again.',
+  'hazard.iceBrokeAnnounce': 'The ice broke. Find another route.',
+  'hazard.avalancheWarningAnnounce': 'Avalanche warning. Leave the marked zone.',
+  'hazard.avalancheFellAnnounce': 'The avalanche fell. New snow covers the route.',
+  'hazard.buriedAnnounce': 'You were caught in the avalanche and lost some warmth.',
+  'sled.name': 'Sled',
+  'sled.hint': 'Walk onto the sled to carry more',
+  'sled.attached': 'Sled +{n}',
+  'sled.attachedAnnounce': 'Sled attached. You carry more but turn slower.',
+
+  // Former literals in product-owned files.
+  'hud.pauseSettings': 'Settings',
+  'hud.pauseExit': 'Save and exit to title',
+  'hud.saveFailed': 'Progress could not be saved on this device.',
+  'hud.resetFailed': 'Progress could not be reset.',
+  'workers.toggle': 'Workers',
+  'workers.panel': 'Worker roles',
+  'workers.role.stoker': 'Stoker',
+  'workers.role.cook': 'Cook',
+  'workers.role.builder': 'Builder',
+  'workers.role.gatherer': 'Gatherer',
+};
+
+let registered = false;
+
+/** Register the product table once (existing keys in the string table win). Safe to call often. */
+export function ensureProductStrings(): void {
+  if (registered) return;
+  registered = true;
+  registerStrings(PRODUCT_STRINGS_EN);
+}
+
+/** Look up a product key and fill {placeholders}. */
+export function pt(key: string, vars: Readonly<Record<string, string | number>> = {}): string {
+  ensureProductStrings();
+  return fmt(t(key), vars);
+}
+
+export function fmt(template: string, vars: Readonly<Record<string, string | number>>): string {
+  return template.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m));
+}
+
+ensureProductStrings();

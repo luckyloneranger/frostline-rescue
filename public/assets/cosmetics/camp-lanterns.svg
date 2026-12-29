@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+<!-- BRIEF: Camp decoration Lanterns: two posts with a string of three glowing lanterns. Source: tools/art/gen-cosmetics.mjs. Original Frostline Rescue art. -->
+<g id="shadow"><ellipse cx="24" cy="43" rx="17" ry="3" fill="#1D3142" opacity="0.28"/></g><g id="posts"><rect x="6" y="14" width="3" height="28" fill="#8E5A2B" rx="1"/><rect x="39" y="14" width="3" height="28" fill="#8E5A2B" rx="1"/></g><g id="string"><path d="M7.5 15 Q24 27 40.5 15" fill="none" stroke="#4A5866" stroke-width="1"/></g><g id="lanterns"><g><circle cx="14" cy="21" r="3.6" fill="#FFD27A"/><circle cx="14" cy="21" r="5.6" fill="#FFB347" opacity="0.3"/></g><g><circle cx="24" cy="23.4" r="3.6" fill="#FFB347"/><circle cx="24" cy="23.4" r="5.6" fill="#FFD27A" opacity="0.3"/></g><g><circle cx="34" cy="21" r="3.6" fill="#FFD27A"/><circle cx="34" cy="21" r="5.6" fill="#FFB347" opacity="0.3"/></g></g>
+</svg>
