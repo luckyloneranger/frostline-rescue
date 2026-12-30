@@ -5,6 +5,7 @@ import type { WorkerRole } from '../contracts';
 import { strokeAt, strokePose, type StrokePose } from './dig';
 import { Gait, HIP, KNEE, runShare, solveLeg, Spring, wrapAngle, type LegPose } from './gait';
 import { ball, box, clamp01, cyl, ease, furRing, hash, Kit, loft, paint, ring, sculpt, wobble } from './kit';
+import { heaveCurve, RopeHands } from './heave';
 import { surfaceMaterial } from './surfaces';
 
 export type Pose = 'idle' | 'run' | 'dig' | 'help' | 'warm' | 'work' | 'stir' | 'cheer' | 'down' | 'ride' | 'sit';
@@ -331,20 +332,24 @@ export class Figure {
   pose: Pose = 'idle';
   /** 0 = healthy colours, 1 = frozen blue. */
   frost = 0;
-  private readonly body = new THREE.Group();
-  private readonly head = new THREE.Group();
-  private readonly armL = new THREE.Group();
-  private readonly armR = new THREE.Group();
-  private readonly legL = new THREE.Group();
-  private readonly legR = new THREE.Group();
-  private readonly foreL = new THREE.Group();
-  private readonly foreR = new THREE.Group();
-  private readonly shinL = new THREE.Group();
-  private readonly shinR = new THREE.Group();
+  readonly body = new THREE.Group();
+  readonly head = new THREE.Group();
+  readonly armL = new THREE.Group();
+  readonly armR = new THREE.Group();
+  readonly legL = new THREE.Group();
+  readonly legR = new THREE.Group();
+  readonly foreL = new THREE.Group();
+  readonly foreR = new THREE.Group();
+  readonly shinL = new THREE.Group();
+  readonly shinR = new THREE.Group();
   private readonly hat: THREE.Mesh;
   private readonly tool: THREE.Mesh | null;
   private readonly material = surfaceMaterial(0xdcecff, 0.62);
   private readonly owned: THREE.BufferGeometry[] = [];
+  /** Holding and yanking the rope, laid over the pose. */
+  readonly ropeHands = new RopeHands(this);
+  /** The rope is out: the free hand has it unless both are on the shovel. */
+  roped = false;
   private phase = Math.random() * 6;
   private yaw = 0;
   /** How far it still has to turn: the head looks there first. */
@@ -474,6 +479,7 @@ export class Figure {
   }
 
   update(dt: number, speed: number, loaded: number, motion: boolean): void {
+    this.ropeHands.off();
     const pace = this.pose === 'run' || this.pose === 'dig' ? 6 + speed * 3.4 : this.pose === 'work' ? 9 : this.pose === 'stir' ? 4.5 : 2.4;
     this.phase += dt * pace;
     const s = Math.sin(this.phase);
@@ -702,7 +708,6 @@ export class Figure {
     this.head.rotation.y = ease(this.head.rotation.y, headY * amp, 9, dt);
     this.root.rotation.x = ease(this.root.rotation.x, fall * -1.35, 9, dt);
     this.root.rotation.order = 'YXZ';
-    this.holdShovel(dt, w, digs, dug, jar);
     // The tower of goods lags behind the movement and swings back.
     const heavy = 0.4 + 0.6 * loaded;
     this.loadX.step(motion ? -gait.surge * 0.075 * heavy - clamp01(speed / 3) * 0.05 + gait.weight * r * 0.035 - jar * 0.8 - dug.lean * w * 0.12 : 0, dt);
@@ -711,13 +716,17 @@ export class Figure {
     this.pack.rotation.z = -body.rotation.z + this.loadZ.x;
     this.sway.x = this.loadZ.x * -0.35;
     this.sway.z = this.loadX.x * 0.35;
+    this.ropeHands.on(this.roped && (this.pose === 'run' || this.pose === 'idle'), this.pose === 'idle' ? 1 : 0, dt);
+    // After the rope: a yank takes both hands, and the shovel goes along in the right one.
+    this.holdShovel(dt, w, 1 - heaveCurve(this.ropeHands.heave).weight, digs, dug, jar);
     if (this.tool) this.tool.visible = this.pose !== 'cheer' && this.pose !== 'down';
     this.material.color.lerpColors(this.white, this.ice, clamp01(this.frost) * 0.6);
   }
 
   /** Where the shovel is: carried in one hand, worked with both, or stood on while waiting. The hands follow. */
-  private holdShovel(dt: number, w: number, digs: boolean, dug: StrokePose, jar: number): void {
+  private holdShovel(dt: number, digging: number, free: number, digs: boolean, dug: StrokePose, jar: number): void {
     const wield = this.wield;
+    const w = digging * free;
     this.still = this.pose === 'idle' && this.gait.go < 0.1 && this.tool ? this.still + dt : 0;
     this.resting = ease(this.resting, this.still > 0.5 ? 1 : 0, this.still > 0 ? 7 : 16, dt);
     if (wield.children.length === 0) return;
@@ -728,7 +737,7 @@ export class Figure {
     M.multiplyMatrices(this.body.matrix, this.armR.matrix).multiply(this.foreR.matrix);
     wield.position.set(0.01, -0.17, 0.02).applyMatrix4(M);
     wield.quaternion.setFromRotationMatrix(M).multiply(Q.setFromEuler(E.set(CARRY, 0, 0)));
-    const rest = this.resting * (1 - w);
+    const rest = this.resting * (1 - w) * free;
     if (rest > 0.01) {
       // Stood upright beside the boot, a hand on the shaft.
       wield.position.lerp(V.set(0.33, 0.8, 0.14), rest);

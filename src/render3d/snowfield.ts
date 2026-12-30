@@ -131,6 +131,8 @@ export class Snowfield {
   private readonly pillars: Pillar[] = [];
   private readonly byTile = new Map<number, Pillar[]>();
   private depth: number[] = [];
+  /** When the closing rope reaches a spot (seconds): roped snow tears loose just then. */
+  ropeDelay: ((x: number, z: number) => number) | null = null;
   private readonly dir = { x: 0, z: 0 };
   /** Ground direction toward the camera. */
   private sin = 0;
@@ -288,7 +290,7 @@ export class Snowfield {
     p.most = most;
     if (roped) {
       // Farther snow is pulled harder, so it all gathers in a heap.
-      p.breakIn = ropedLaunchDelay(d, reach, k);
+      p.breakIn = this.ropeDelay ? Math.max(CRUMBLE_SEC, this.ropeDelay(p.x, p.z) + k * 0.04) : ropedLaunchDelay(d, reach, k);
       p.bx = -dx * 0.95;
       p.bz = -dz * 0.95;
       p.up = 5 + k * 1.6;
