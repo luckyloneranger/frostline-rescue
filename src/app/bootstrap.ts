@@ -14,7 +14,7 @@ import { createCloudController, createCloudStateStore, createLocalData, createSy
 import { CLOUD_STRINGS_EN, renderCloudPanel } from '../cloud/ui';
 import { createCosmeticsService, createTestPurchaseProvider, type CosmeticsService } from '../cosmetics';
 import { createCosmeticsScreen, type CosmeticsScreen } from '../cosmetics/ui';
-import { createDailyStore, buildDailyLevel, summarize, type DailyChallengeDef } from '../daily';
+import { createDailyStore, buildDailyLevel, summarize, type DailyChallengeDef, type DailySummary } from '../daily';
 import { createDailyScreen, type DailyScreen } from '../daily/ui';
 import { createDraftStore, createEditorScreen, createIndexedDbDraftBackend, createMemoryDraftBackend, createPlaytestBanner, type EditorScreen, type PlaytestBanner } from '../editor';
 import { createInputAdapter, type InputAdapter } from '../input/input-adapter';
@@ -96,7 +96,7 @@ export function bootstrap(parent: HTMLElement): { shell: Shell } {
   let editor: EditorScreen;
   // P2 stage B daily challenge: like a play test, a daily run never touches the campaign save; its
   // result goes to the separate local daily history (src/daily/history.ts).
-  let daily: { level: LevelData; date: string; challenge: DailyChallengeDef; recorded: boolean } | null = null;
+  let daily: { level: LevelData; date: string; challenge: DailyChallengeDef; recorded: DailySummary | null } | null = null;
   let dailyScreen: DailyScreen;
   // P2-7 cosmetics: presentation only. The service is read by the renderer and never by the sim.
   let cosmeticsScreen: CosmeticsScreen;
@@ -176,6 +176,13 @@ export function bootstrap(parent: HTMLElement): { shell: Shell } {
       replaceWonButtons: true,
       summaryNote: () => completionNote,
       starsBefore: () => starsBefore,
+      wonReady: () => completion !== null || daily !== null,
+      reducedMotion: () => shell.settings.reducedMotion,
+      takeOverWon: () => {
+        if (!daily) return false;
+        showDailyResult();
+        return true;
+      },
       extraButtons: (kind) => {
         if (playtest) {
           const back = { id: 'playtest-back', label: pt('editor.playtest.back'), onClick: exitPlaytest };
@@ -183,7 +190,7 @@ export function bootstrap(parent: HTMLElement): { shell: Shell } {
           return completion ? [{ id: 'replay', label: pt('summary.btn.replay'), onClick: () => startPlaytest(playtest as LevelData) }, back] : [];
         }
         if (daily) {
-          if (kind === 'paused') return [{ id: 'pause-settings', label: pt('hud.pauseSettings'), onClick: () => { settingsFromGame = true; shell.openSettings(); } }, { id: 'daily-quit', label: t('daily.quit'), onClick: () => finishDaily(false, 0) }];
+          if (kind === 'paused') return [{ id: 'pause-settings', label: pt('hud.pauseSettings'), onClick: () => { settingsFromGame = true; shell.openSettings(); } }, { id: 'daily-quit', label: t('daily.quit'), onClick: () => { recordDaily(false, 0); showDailyResult(); } }];
           return [];
         }
         if (kind === 'paused') {
@@ -239,8 +246,7 @@ export function bootstrap(parent: HTMLElement): { shell: Shell } {
       if (snap.phase === 'won' && !completionRecorded) {
         completionRecorded = true;
         if (daily) {
-          finishDaily(true, snap.tick / SIM_TICKS_PER_SECOND);
-          return;
+          recordDaily(true, snap.tick / SIM_TICKS_PER_SECOND);
         } else if (playtest) {
           completion = { next: null, replay: levelId, levelSelect: false };
           hud?.update(s.sim.snapshot());
@@ -302,17 +308,22 @@ export function bootstrap(parent: HTMLElement): { shell: Shell } {
     const level = buildDailyLevel(sel.challenge, sel.seed);
     if (!level) return;
     screens.hideMenus();
-    daily = { level, date: sel.date, challenge: sel.challenge, recorded: false };
+    daily = { level, date: sel.date, challenge: sel.challenge, recorded: null };
     launch({ levelId: level.id, run: null, tutorials: false });
   }
-  /** End the daily run (won, or left from the pause menu), record it and show the daily summary. */
-  function finishDaily(completed: boolean, timeSec: number): void {
-    const d = daily;
-    if (!d || d.recorded) return;
-    d.recorded = true;
+  /** The daily run is over (won, or left from the pause menu): saved at once, whatever happens next. */
+  function recordDaily(completed: boolean, timeSec: number): void {
+    if (!daily || daily.recorded) return;
+    daily.recorded = summarize(daily.date, daily.challenge, completed, timeSec);
+    void dailyScreen.record(daily.recorded);
+  }
+  /** Leave the daily run for its summary. */
+  function showDailyResult(): void {
+    const result = daily?.recorded;
+    if (!result) return;
     stopGame();
     daily = null;
-    void dailyScreen.showResult(summarize(d.date, d.challenge, completed, timeSec));
+    void dailyScreen.showResult(result);
   }
 
   const screens = createScreens(parent, {

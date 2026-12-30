@@ -3,7 +3,8 @@
 // Reads ONLY SimSnapshot via the pure HudModel; user choices go out as typed GameActions.
 import { starViews } from './stars';
 import type { GameAction, LevelData, SimSnapshot, UpgradeId } from '../contracts';
-import { HudTracker, noticeFor, type ButtonView, type HudModel } from './hud-model';
+import { countUp, EndingBeat, revealPlan, STAR_FIRST_MS, STAR_STEP_MS, type RevealPlan } from './ending-beat';
+import { cheerFor, HudTracker, noticeFor, type ButtonView, type HudModel } from './hud-model';
 import { computeLayout, PALETTE, RESOURCE_COLORS, RESOURCE_GLYPHS, rectToCss, type Rect } from './layout';
 import { getLocale } from '../i18n/runtime';
 import { t } from './strings';
@@ -46,6 +47,14 @@ export interface HudOptions {
   readonly replaceWonButtons?: boolean;
   /** P1: personal-best line on the completion dialog (e.g. "New best time!"); null hides it. */
   readonly summaryNote?: () => string | null;
+  /** False while the completion card's buttons are still unknown; the card waits a moment for them. */
+  readonly wonReady?: () => boolean;
+  /** Called when the celebration ends. True when the host shows its own result instead of the card. */
+  readonly takeOverWon?: () => boolean;
+  /** Reduced motion setting: endings show their card at once, without springs. */
+  readonly reducedMotion?: () => boolean;
+  /** Milliseconds, for the pace of the endings. */
+  readonly now?: () => number;
 }
 
 export interface ExtraButton {
@@ -97,11 +106,13 @@ const CSS = `
 .fr-stars{display:flex;flex-direction:column;gap:6px;text-align:left}
 .fr-star{display:flex;align-items:center;gap:10px;font-size:calc(15px*var(--fr-ts,1));font-weight:800}
 .fr-star i{font-style:normal;font-size:30px;line-height:1;color:#5b7189}
-.fr-star[data-on=true] i{color:#FFC93C;animation:fr-star .5s cubic-bezier(.3,1.8,.5,1) backwards}
-.fr-star:nth-child(2) i{animation-delay:.18s}.fr-star:nth-child(3) i{animation-delay:.36s}
+.fr-star{position:relative}
+.fr-star[data-on=true]::before{content:'\\2606' / '';position:absolute;left:0;font-size:30px;line-height:1;color:#5b7189}
+.fr-star[data-on=true] i{position:relative;color:#FFC93C;animation:fr-star .42s cubic-bezier(.3,1.6,.5,1) backwards}
+.fr-star:nth-child(1) i{animation-delay:${STAR_FIRST_MS}ms}.fr-star:nth-child(2) i{animation-delay:${STAR_FIRST_MS + STAR_STEP_MS}ms}.fr-star:nth-child(3) i{animation-delay:${STAR_FIRST_MS + STAR_STEP_MS * 2}ms}
 .fr-star[data-on=before] i{color:#c79a2a}
 .fr-star:not([data-on=true]) span{opacity:.75}
-@keyframes fr-star{from{transform:scale(0) rotate(-90deg)}}
+@keyframes fr-star{0%{transform:scale(0) rotate(-90deg)}55%{transform:scale(1.55)}}
 .fr-overlay[data-kind=upgrade]{background:rgba(14,27,38,.55)}
 @keyframes fr-card{from{transform:translateY(26px) scale(.94);opacity:0}}
 .fr-btn{pointer-events:auto;min-width:44px;min-height:44px;border:0;border-radius:14px;font:800 14px Nunito,system-ui,sans-serif;background:${PALETTE.warmStrong};color:#1D3142;cursor:pointer}
@@ -135,11 +146,30 @@ const CSS = `
 .fr-sled[data-state=nearby]{box-shadow:0 0 10px ${PALETTE.warm}}
 .fr-highlight{font-size:calc(14px*var(--fr-ts,1));font-weight:800;color:${PALETTE.success}}
 .fr-prompt{position:absolute;left:50%;transform:translateX(-50%);top:18%;max-width:80%;text-align:center;background:${PALETTE.panel};border-radius:14px;padding:8px 14px;font-size:calc(15px*var(--fr-ts,1));font-weight:800}
+.fr-dialog{animation:fr-pop .18s cubic-bezier(.25,1.5,.45,1) backwards}
+.fr-overlay{animation:fr-dim .18s ease-out backwards}
+.fr-overlay[data-kind=won] .fr-dialog{animation:fr-arrive .38s cubic-bezier(.25,1.5,.45,1) backwards}
+.fr-overlay[data-kind=won]{animation-duration:.3s}
+.fr-overlay[data-reveal=on] .fr-summary dd{position:relative;color:transparent}
+.fr-overlay[data-reveal=on] .fr-summary dd::after{content:attr(data-count);position:absolute;right:0;top:0;white-space:nowrap;color:${PALETTE.text};font-variant-numeric:tabular-nums}
+.fr-overlay[data-reveal=on] :is(.fr-highlight,.fr-note,.fr-btn){animation:fr-late .18s ease-out var(--fr-late,0ms) backwards}
+.fr-overlay[data-reveal=on] .fr-btn{pointer-events:none}
+.fr-overlay[data-still],.fr-overlay[data-still] *{animation:none!important}
+@keyframes fr-pop{from{transform:translateY(10px) scale(.93);opacity:0}}
+@keyframes fr-arrive{from{transform:translateY(60px) scale(.8);opacity:0}}
+@keyframes fr-dim{from{background-color:transparent}}
+@keyframes fr-late{from{transform:translateY(8px);opacity:0}}
+.fr-hud>.fr-panel,.fr-chipstack{transition:transform .32s cubic-bezier(.5,0,.8,.5),opacity .3s}
+.fr-hud[data-ending=won]>.fr-panel,.fr-hud[data-ending=won]>.fr-chipstack{opacity:0;transform:translateY(-90px);animation:none!important}
+.fr-hud[data-ending=won]>.fr-capacity,.fr-hud[data-ending=won]>.fr-chipstack{transform:translateY(120px)}
+[data-testid=joystick-base]:has(~.fr-hud[data-ending=won]){opacity:0}
+.fr-cheer{position:absolute;left:4%;right:4%;top:17%;text-align:center;text-wrap:balance;line-height:1.05;font-size:calc(min(64px,12.5vw)*var(--fr-ts,1));font-weight:900;font-style:italic;letter-spacing:.5px;color:#ffd23f;-webkit-text-stroke:9px #1D3142;paint-order:stroke fill;animation:fr-cheer 2.1s linear .12s both}
+@keyframes fr-cheer{0%{transform:scale(.2) rotate(-7deg);opacity:0;animation-timing-function:ease-out}8%{transform:scale(1.18) rotate(-2deg);opacity:1;animation-timing-function:ease-in-out}13%{transform:scale(.95) rotate(-3deg);animation-timing-function:ease-in-out}18%{transform:scale(1) rotate(-3deg)}86%{transform:scale(1.05) rotate(-3deg);opacity:1;animation-timing-function:ease-in}100%{transform:translateY(-70px) scale(.8) rotate(-3deg);opacity:0}}
 .fr-whiteout{position:absolute;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(circle at 50% 50%,rgba(255,255,255,0) 0,rgba(240,246,252,.12) 28%,rgba(240,246,252,.68) 62%,rgba(240,246,252,.9) 100%);opacity:0;transition:opacity .6s}
 .fr-high-contrast .fr-panel,.fr-high-contrast .fr-dialog{background:#000;border:2px solid #fff}
 .fr-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 @keyframes fr-pulse{from{transform:scale(1)}to{transform:scale(1.04)}}
-@media (prefers-reduced-motion: reduce){.fr-capacity[data-state=full],.fr-cond[data-bar=true][data-low=true],.fr-upgrade,.fr-star i{animation:none!important}}
+@media (prefers-reduced-motion: reduce){.fr-capacity[data-state=full],.fr-cond[data-bar=true][data-low=true],.fr-upgrade,.fr-star i,.fr-overlay,.fr-overlay *{animation:none!important}.fr-hud>*{transition:none!important}}
 `;
 
 function place(el: HTMLElement, r: Rect): void {
@@ -255,6 +285,18 @@ export function createHud(root: HTMLElement, options: HudOptions = {}): Hud {
   overlay.setAttribute('role', 'dialog');
   overlay.setAttribute('aria-modal', 'true');
   overlay.hidden = true;
+  const cheer = el('div', 'fr-cheer', hud);
+  cheer.setAttribute('data-testid', 'hud-cheer');
+  cheer.setAttribute('aria-hidden', 'true'); // the live region says it
+  cheer.hidden = true;
+  const now = options.now ?? (() => performance.now());
+  const beat = new EndingBeat();
+  let wasHeld = false;
+  let ending = '';
+  /** The win card showing its parts one after another. */
+  let reveal: { readonly plan: RevealPlan; readonly at: number; readonly counts: readonly { readonly dd: HTMLElement; readonly value: string }[] } | null = null;
+  let staged = false;
+  let shownKind = '';
   let overlaySig = '';
   let lastModel: HudModel | null = null;
 
@@ -290,8 +332,23 @@ export function createHud(root: HTMLElement, options: HudOptions = {}): Hud {
     }
   }
 
-  function renderOverlay(m: HudModel): void {
-    const o = m.overlay;
+  /** The card is complete: nothing moves any more and the buttons work. */
+  function settle(): void {
+    if (!reveal) return;
+    reveal = null;
+    overlay.setAttribute('data-reveal', 'done');
+    overlay.setAttribute('data-still', '');
+  }
+
+  function stepReveal(): void {
+    if (!reveal) return;
+    const t = now() - reveal.at;
+    if (t >= reveal.plan.doneAt) return settle();
+    const k = (t - reveal.plan.rowsAt) / reveal.plan.rowsMs;
+    for (const c of reveal.counts) c.dd.setAttribute('data-count', countUp(c.value, k));
+  }
+
+  function renderOverlay(o: HudModel['overlay']): void {
     const note = o?.kind === 'won' ? (options.summaryNote?.() ?? null) : null;
     const sig = o ? JSON.stringify(o) + (note ?? '') + (o.kind === 'won' || o.kind === 'paused' ? (options.extraButtons?.(o.kind) ?? []).map((x) => x.id + x.label).join(',') : '') : '';
     if (sig === overlaySig) return;
@@ -299,7 +356,15 @@ export function createHud(root: HTMLElement, options: HudOptions = {}): Hud {
     overlay.textContent = '';
     overlay.hidden = o === null;
     overlay.setAttribute('data-kind', o?.kind ?? '');
+    // Only a card that has just come up springs in; one that is filled in again stays still.
+    const again = o !== null && o.kind === shownKind;
+    shownKind = o?.kind ?? '';
+    reveal = null;
+    overlay.setAttribute('data-reveal', '');
+    if (again) overlay.setAttribute('data-still', '');
+    else overlay.removeAttribute?.('data-still');
     if (!o) return;
+    overlay.setAttribute('aria-label', o.title);
     const dialog = el('div', 'fr-dialog', overlay);
     const h = el('h2', 'fr-title', dialog);
     h.textContent = o.title;
@@ -351,12 +416,21 @@ export function createHud(root: HTMLElement, options: HudOptions = {}): Hud {
       }
       const dl = el('dl', 'fr-summary', dialog);
       dl.setAttribute('data-testid', 'hud-summary');
+      const counts: { dd: HTMLElement; value: string }[] = [];
       for (const r of o.rows) {
         const dt = el('dt', '', dl);
         dt.textContent = r.label;
         const dd = el('dd', '', dl);
         dd.setAttribute('data-testid', `hud-summary-${r.id}`);
         dd.textContent = r.value;
+        counts.push({ dd, value: r.value });
+      }
+      if (staged && !again) {
+        const plan = revealPlan(o.parSec && o.summary.stars !== undefined ? 3 : 0);
+        overlay.style.setProperty('--fr-late', `${plan.buttonsAt}ms`);
+        overlay.setAttribute('data-reveal', 'on');
+        reveal = { plan, at: now(), counts };
+        stepReveal();
       }
       const hl = el('div', 'fr-highlight', dialog);
       hl.setAttribute('data-testid', 'hud-summary-highlight');
@@ -488,7 +562,7 @@ export function createHud(root: HTMLElement, options: HudOptions = {}): Hud {
 
     if (m.announcements.length > 0) live.textContent = m.announcements.join('. ');
 
-    renderOverlay(m);
+    renderOverlay(wasHeld ? null : m.overlay);
   }
 
   // Number keys pick an upgrade card, so the choice never needs a pointer.
@@ -499,6 +573,47 @@ export function createHud(root: HTMLElement, options: HudOptions = {}): Hud {
   };
   const view = doc.defaultView ?? null;
   view?.addEventListener('keydown', onKey);
+
+  const isCalm = (): boolean => options.reducedMotion?.() === true || view?.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+  // Any press during an ending goes on to the finished card. It is used up by that: it must not steer,
+  // nor press the button that turns up under the finger, nor keep pressing it while the key is held.
+  const muted = new Set<string>();
+  let muteClick = false;
+  const swallow = (e: Event): void => {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  };
+  const press = (e: Event): boolean => {
+    if (!beat.holding && !reveal) return false;
+    swallow(e);
+    if (reveal) settle();
+    else if (beat.skip(now())) staged = false;
+    return true;
+  };
+  const onEndKey = (e: KeyboardEvent): void => {
+    if (e.ctrlKey || e.metaKey || e.altKey || /^(F\d+|Shift|Control|Alt|Meta)$/.test(e.key)) return;
+    if (e.repeat && muted.has(e.code)) return swallow(e);
+    muted.delete(e.code);
+    if (e.repeat && (beat.holding || reveal)) {
+      // Held since before the ending: not a wish to skip.
+      swallow(e);
+      muted.add(e.code);
+    } else if (press(e)) muted.add(e.code);
+  };
+  const onEndKeyUp = (e: KeyboardEvent): void => {
+    if (muted.delete(e.code)) e.preventDefault();
+  };
+  const onEndPointer = (e: Event): void => {
+    muteClick = press(e);
+  };
+  const onEndClick = (e: MouseEvent): void => {
+    if (muteClick && e.detail > 0) swallow(e);
+    muteClick = false;
+  };
+  view?.addEventListener('keydown', onEndKey, true);
+  view?.addEventListener('keyup', onEndKeyUp, true);
+  view?.addEventListener('pointerdown', onEndPointer, true);
+  view?.addEventListener('click', onEndClick, true);
 
   let notice = '';
   let noticeUntil = 0;
@@ -540,7 +655,21 @@ export function createHud(root: HTMLElement, options: HudOptions = {}): Hud {
     update(snapshot: SimSnapshot): void {
       renderExtras(snapshot);
       const m = tracker.update(snapshot);
-      if (m === lastModel) return; // same snapshot passed again this frame
+      const end = m.overlay?.kind === 'won' ? 'won' : m.overlay?.kind === 'failure' ? 'failure' : null;
+      const calm = isCalm();
+      const held = beat.update(end, now(), { calm, ready: options.wonReady?.() ?? true });
+      if (held && !wasHeld) staged = end === 'won' && !calm;
+      const released = wasHeld && !held && end !== null;
+      const cheering = held && staged;
+      if (cheer.hidden === cheering) {
+        cheer.textContent = cheering ? cheerFor(snapshot) : '';
+        cheer.hidden = !cheering;
+      }
+      if ((end ?? '') !== ending) hud.setAttribute('data-ending', (ending = end ?? ''));
+      wasHeld = held;
+      if (released && end === 'won' && options.takeOverWon?.()) return;
+      stepReveal();
+      if (m === lastModel && !released) return; // same snapshot passed again this frame
       lastModel = m;
       render(m);
     },
@@ -554,6 +683,10 @@ export function createHud(root: HTMLElement, options: HudOptions = {}): Hud {
     },
     destroy(): void {
       view?.removeEventListener('keydown', onKey);
+      view?.removeEventListener('keydown', onEndKey, true);
+      view?.removeEventListener('keyup', onEndKeyUp, true);
+      view?.removeEventListener('pointerdown', onEndPointer, true);
+      view?.removeEventListener('click', onEndClick, true);
       hud.remove();
     },
     get collapses(): number {
