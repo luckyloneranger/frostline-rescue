@@ -109,14 +109,14 @@ describe('forecast and blizzard timeline', () => {
     expect(h.checkpoints).toHaveLength(1);
   });
 
-  it('pauses the forecast countdown while a tutorial prompt is active', () => {
+  it('keeps the forecast countdown running while a hint is on screen', () => {
     const h = makeHarness();
     h.state.objectives[0]!.complete = true;
     h.run(stepWeather);
     const before = h.state.weather.ticksRemaining;
     h.state.tutorial.active = ['tut-1'];
     for (let i = 0; i < 20; i++) h.run(stepWeather);
-    expect(h.state.weather.ticksRemaining).toBe(before);
+    expect(h.state.weather.ticksRemaining).toBe(before - 20);
   });
 
   it('CONTEXT_ACTION start-blizzard skips the countdown, still checkpointing first', () => {

@@ -15,6 +15,8 @@ const SLED_ICON = 'assets/icons/sled.svg';
 
 /** How long a message about the cold stays up, in simulation ticks (4.5 s). */
 const NOTICE_TICKS = 90;
+/** A hint nobody follows gives way after this long (20 s), so it never clutters the whole level. */
+const HINT_TICKS = 400;
 const UPGRADE_GUARD_MS = 350;
 const UPGRADE_ICONS: Readonly<Record<UpgradeId, string>> = { coat: 'coat', pack: 'capacity', boots: 'boots', shovel: 'shovel', hands: 'warmth', embers: 'fuel', crew: 'worker' };
 
@@ -501,6 +503,18 @@ export function createHud(root: HTMLElement, options: HudOptions = {}): Hud {
   let notice = '';
   let noticeUntil = 0;
   let toldAboutCold = false;
+  const hintSeen = new Map<string, { ticks: number; last: number }>();
+  /** The newest hint that has not had its time on screen yet. */
+  const hintNow = (snapshot: SimSnapshot): string | undefined => {
+    const id = [...snapshot.tutorial.activePromptIds].reverse().find((q) => (hintSeen.get(q)?.ticks ?? 0) < HINT_TICKS);
+    if (id === undefined) return undefined;
+    const seen = hintSeen.get(id) ?? { ticks: 0, last: snapshot.tick };
+    if (snapshot.tick < seen.last) seen.ticks = 0; // a restart shows it again
+    else seen.ticks += Math.min(20, snapshot.tick - seen.last);
+    seen.last = snapshot.tick;
+    hintSeen.set(id, seen);
+    return id;
+  };
   const say = (text: string, tick: number): void => {
     notice = text;
     noticeUntil = tick + NOTICE_TICKS;
@@ -511,7 +525,7 @@ export function createHud(root: HTMLElement, options: HudOptions = {}): Hud {
     let text = '';
     const showing = snapshot.phase === 'playing' || snapshot.phase === 'blizzard';
     if (showing && (options.tutorialsEnabled?.() ?? true)) {
-      const id = snapshot.tutorial.activePromptIds[0];
+      const id = hintNow(snapshot);
       const def = id ? options.level?.tutorials.find((x) => x.id === id) : undefined;
       if (def) text = t(def.textKey);
     }

@@ -297,7 +297,7 @@ export const stepFollowers: SimSystem = (state, ctx) => {
         if (s.timerTicks >= recoveryTicks) {
           s.status = 'worker';
           s.timerTicks = 0;
-          // Integration: survival runs before base-flow, so it emits the event the HUD/tutorial rely on.
+          s.condition = pb.conditionMax;
           ctx.emit({ type: 'SurvivorRecovered', survivorId: s.id });
         }
         break;
@@ -404,7 +404,7 @@ export const stepWeather: SimSystem = (state, ctx) => {
       }
       if (finaleWaits(state, ctx) && (early || w.ticksRemaining <= 2)) break; // the sled leaves from the fire
       if (early) w.ticksRemaining = 1;
-      else if (state.tutorial.active.length === 0) w.ticksRemaining -= 1; // countdown pauses during tutorials
+      else w.ticksRemaining -= 1;
       if (w.ticksRemaining <= 1) ctx.requestCheckpoint();
       break;
     }

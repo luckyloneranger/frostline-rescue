@@ -3,3 +3,4 @@ export * from './storage';
 export * from './schema';
 export * from './save-store';
 export * from './progression';
+export * from './level-fit';

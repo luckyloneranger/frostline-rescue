@@ -6,6 +6,7 @@ import { RESOURCE_TYPES } from '../contracts';
 import { biomeForLevel, DEFAULT_BIOME_ID, type BiomeDef } from '../content/biomes';
 import { createCueLedger } from '../game/cue-ledger';
 import type { RenderOptions } from '../render/game-scene';
+import { ripSize, type RipSize } from '../content/rope-feel';
 import { pt } from '../content/product-strings';
 import { COAL_PILE } from '../sim/worker-jobs';
 import { tk } from '../ui/strings';
@@ -129,7 +130,7 @@ export class World3D {
   private readonly geo: Record<ResourceType, THREE.BufferGeometry>;
   private readonly stack: { r: ResourceType; mesh: THREE.Mesh; pop: number }[] = [];
   private items: Item[] = [];
-  private gains: { x: number; y: number; z: number; text: string; r: ResourceType | null; t: number }[] = [];
+  private gains: { x: number; y: number; z: number; text: string; r: ResourceType | null; t: number; rip?: RipSize }[] = [];
   private readonly ledger = createCueLedger();
   private opts: RenderOptions = { reducedMotion: false, reducedParticles: false };
   private readonly steps = new StepBlend<SimSnapshot>();
@@ -141,6 +142,8 @@ export class World3D {
   private time = 0;
   private digUntil = 0;
   private shake = 0;
+  /** 1 when a big loop rips out, fading: the camera jumps in, then eases back. */
+  private punch = 0;
   private radius = 0;
   private storm = 0;
   private winT = 0;
@@ -220,6 +223,8 @@ export class World3D {
       this.labels.setSize(this.viewW, this.viewH);
       this.camera.aspect = this.viewW / this.viewH;
       this.camera.updateProjectionMatrix();
+      // Resizing cleared the picture after this frame was drawn: draw it again so it never blinks.
+      if (this.started) this.renderer.render(this.scene, this.camera);
     };
     this.applyQuality();
     measure();
@@ -300,7 +305,7 @@ export class World3D {
           break;
         case 'SnowRoped': {
           for (const t of e.tiles) this.roped.add(t.y * s.width + t.x);
-          this.shake = Math.min(0.45, 0.16 + e.tiles.length * 0.02);
+          this.ripPayoff(e.tiles);
           if (particles) for (const t of e.tiles) this.puffs.burst(t.x + 0.5, 0.5, t.y + 0.5, { count: 6, color: 0xffffff, speed: 2.6, up: 4.4, size: 0.15, life: 0.8, spread: 0.5 });
           break;
         }
@@ -397,6 +402,8 @@ export class World3D {
 
   /** Draw one frame. `alpha` blends the previous and current step; `dtMs` drives cosmetic motion only. */
   applySnapshot(s: SimSnapshot, alpha: number, dtMs: number): void {
+    // Before drawing: resizing clears the picture, so doing it afterwards showed one blank frame.
+    if (document.visibilityState !== 'hidden' && this.time > 0.5 && this.quality.frame(dtMs)) this.applyQuality();
     const dt = Math.min(0.1, Math.max(0, dtMs / 1000));
     const frozen = s.phase === 'paused' || s.phase === 'failed' || !!s.upgrades?.offer;
     const adt = frozen ? 0 : dt;
@@ -433,7 +440,6 @@ export class World3D {
     this.sparks.update(adt);
     this.updateLabels(s, adt);
     this.renderer.render(this.scene, this.camera);
-    if (document.visibilityState !== 'hidden' && this.time > 0.5 && this.quality.frame(dtMs)) this.applyQuality();
   }
 
   destroy(): void {
@@ -794,6 +800,20 @@ export class World3D {
       it.done?.();
       return false;
     });
+  }
+
+  /** Bigger loops shake harder, throw gold sparks and are shouted out by size. */
+  private ripPayoff(tiles: readonly { readonly x: number; readonly y: number }[]): void {
+    const size = ripSize(tiles.length);
+    this.shake = Math.max(this.shake, size === 'huge' ? 0.55 : size === 'big' ? 0.4 : 0.22);
+    if (size === 'small') return;
+    const x = tiles.reduce((a, t) => a + t.x + 0.5, 0) / tiles.length;
+    const z = tiles.reduce((a, t) => a + t.y + 0.5, 0) / tiles.length;
+    this.punch = size === 'huge' ? 1 : 0.55;
+    this.gains.push({ x, y: 1.6, z, text: `${pt(size === 'huge' ? 'world.ripHuge' : 'world.ripBig')} \u00d7${tiles.length}`, r: null, t: -0.12, rip: size });
+    if (this.opts.reducedParticles) return;
+    this.sparks.burst(x, 0.6, z, { count: size === 'huge' ? 60 : 26, color: 0xffd23f, speed: size === 'huge' ? 6 : 4.2, up: 6, size: 0.075, life: 1, gravity: 8, spread: 1 });
+    if (size === 'huge') this.confetti(x, 1.2, z, 40);
   }
 
   private confetti(x: number, y: number, z: number, n: number): void {
@@ -1347,7 +1367,8 @@ export class World3D {
       this.focus.x = ease(this.focus.x, ax, motion ? 6 : 30, dt);
       this.focus.z = ease(this.focus.z, az, motion ? 6 : 30, dt);
     }
-    const dist = this.viewDistance() * (1 + win * 0.35);
+    this.punch = Math.max(0, this.punch - dt * 2.2);
+    const dist = this.viewDistance() * (1 + win * 0.35) * (motion ? 1 - this.punch * this.punch * 0.07 : 1);
     const yaw = VIEW_YAW + (motion ? win * 0.35 : 0);
     const flat = Math.cos(VIEW_PITCH) * dist;
     this.camera.position.set(this.focus.x + Math.sin(yaw) * flat, Math.sin(VIEW_PITCH) * dist, this.focus.z + Math.cos(yaw) * flat);
@@ -1493,10 +1514,18 @@ export class World3D {
       if (calls && isParty(sv) && !this.inView(at)) this.pointer(sv.id, 'help', text, sv.position.x, sv.position.y);
       else if (at.ok) l.put(sv.id, calls ? 'help' : 'role', text, at.x, at.y, { ...(ice ? { state: 'ice' } : sv.work?.idle ? { state: 'idle' } : {}), ...(calls && sv.freeze && !ice ? { meter: sv.freeze.left } : {}), scale: calls && !ice && !this.opts.reducedMotion ? 1 + Math.sin(this.time * 7 + sv.position.x) * 0.07 : 1 });
     }
-    this.gains = this.gains.filter((g) => (g.t += dt) < 1.1);
+    this.gains = this.gains.filter((g) => (g.t += dt) < (g.rip ? 1.6 : 1.1));
     this.gains.forEach((g, i) => {
       if (g.t < 0) return;
       const at = this.screen(g.x, g.y + g.t * 0.9, g.z);
+      if (g.rip) {
+        // Kept near the middle, clear of the panels and the hint line, wherever the loop was.
+        const x = Math.min(this.viewW * 0.68, Math.max(this.viewW * 0.32, at.x));
+        const y = Math.min(this.viewH * 0.55, Math.max(this.viewH * 0.36, at.y));
+        const grow = this.opts.reducedMotion ? 1 : g.t < 0.12 ? 0.5 + g.t * 5.8 : Math.max(1, 1.196 - (g.t - 0.12) * 1.6);
+        l.put(`gain-${i}`, 'shout', g.text, x, y, { state: g.rip, opacity: clamp01((1.6 - g.t) * 3), scale: grow });
+        return;
+      }
       if (at.ok) l.put(`gain-${i}`, 'gain', g.text, at.x, at.y, { opacity: clamp01((1.1 - g.t) * 3), scale: Math.min(1, 0.5 + g.t * 4) });
     });
     l.end();

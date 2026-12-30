@@ -254,7 +254,7 @@ function parseLevel(v: unknown, path: string): LevelData {
   };
   const tutorials = arr(o.tutorials, `${path}.tutorials`, EDITOR_LIMITS.maxObjects).map((t, i) => {
     const tp = `${path}.tutorials[${i}]`;
-    const to = obj(t, tp, ['id', 'textKey', 'completeOn'], ['showOn', 'anchor']);
+    const to = obj(t, tp, ['id', 'textKey', 'completeOn'], ['showOn', 'anchor', 'requires']);
     const ev = (x: unknown, p: string): never | string => {
       const s = str(x, p, 40);
       if (!EVENT_TYPE_PATTERN.test(s)) fail('bad-value', p, 'bad event type');
@@ -263,6 +263,7 @@ function parseLevel(v: unknown, path: string): LevelData {
     return {
       id: id(to.id, `${tp}.id`), textKey: str(to.textKey, `${tp}.textKey`), completeOn: ev(to.completeOn, `${tp}.completeOn`),
       ...(has(to, 'showOn') ? { showOn: ev(to.showOn, `${tp}.showOn`) } : {}),
+      ...(has(to, 'requires') ? { requires: ids(to.requires, `${tp}.requires`) } : {}),
       ...(has(to, 'anchor') ? { anchor: point(to.anchor, `${tp}.anchor`) } : {}),
     } as LevelData['tutorials'][number];
   });

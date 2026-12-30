@@ -1,12 +1,14 @@
 // App shell state machine: title, settings, level select, loading, playing (spec 7.1, 7.3, 7.5, 11.9).
 // No DOM and no Phaser: the view and the game launcher are injected, so the flow is unit-testable.
-import type { Checkpoint, FinaleKind } from '../contracts';
+import type { Checkpoint, FinaleKind, LevelData } from '../contracts';
 import { pt } from '../content/product-strings';
 import {
   DEFAULT_PROFILE,
   DEFAULT_SETTINGS,
   canShowLevelSelect,
   completionOptions,
+  levelMapId,
+  runFitsLevel,
   continueTarget,
   isCompleted,
   isUnlocked,
@@ -86,6 +88,8 @@ export interface ShellDeps {
   /** Additive (star goals): the level's time goal in seconds; undefined on levels without stars. */
   readonly levelParSec?: (id: string) => number | undefined;
   readonly levelFinale?: (id: string) => FinaleKind | undefined;
+  /** Additive: level data by id, so a run saved on an older map is dropped instead of resumed. */
+  readonly level?: (id: string) => LevelData | null;
   readonly view: ShellView;
   /** Starts (or restarts) gameplay for a level. */
   readonly launch: (req: LaunchRequest) => void;
@@ -164,7 +168,14 @@ export function createShell(deps: ShellDeps): Shell {
       settings = { ...s.value, ...pendingSettings };
       profile = p.value;
       run = r.value;
-      const notes = [s.notice, p.notice, r.notice].filter((x): x is string => x !== null);
+      const saved = run && deps.level?.(run.levelId);
+      let mapNotice: string | null = null;
+      if (run && saved && !runFitsLevel(run, saved)) {
+        run = null;
+        mapNotice = pt('save.mapChanged');
+        await store.clearRun();
+      }
+      const notes = [s.notice, p.notice, r.notice, mapNotice].filter((x): x is string => x !== null);
       titleNotice = notes.length > 0 ? notes.join(' ') : null;
       view.applySettings(settings);
       if (Object.keys(pendingSettings).length > 0) {
@@ -256,8 +267,10 @@ export function createShell(deps: ShellDeps): Shell {
       await store.saveProfile(profile);
     },
     async saveRun(levelId, current, retry) {
-      const result = await store.saveRun(levelId, current, retry);
-      if (result.ok) run = { levelId, current, retry };
+      const level = deps.level?.(levelId);
+      const map = level ? levelMapId(level) : undefined;
+      const result = await store.saveRun(levelId, current, retry, map);
+      if (result.ok) run = { levelId, current, retry, ...(map !== undefined ? { map } : {}) };
       else view.notice(pt('hud.saveFailed'));
     },
     async resetProgress(confirmed) {

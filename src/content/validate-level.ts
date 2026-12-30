@@ -370,6 +370,7 @@ export function validateLevel(level: LevelData, options: ValidateOptions = {}): 
   for (const [where, key] of keyed) if (!(key in strings)) fail('unknown-key', `${where}: unknown localisation key ${key}`);
   for (const t of level.tutorials) {
     if (t.showOn !== undefined && !EVENT_TYPES.has(t.showOn)) fail('unknown-key', `${t.id}: unknown event ${t.showOn}`);
+    for (const r of t.requires ?? []) if (![...level.pads, ...level.objectives].some((q) => q.id === r)) fail('missing-dependency', `${t.id}: unknown requirement ${r}`);
     if (!EVENT_TYPES.has(t.completeOn)) fail('unknown-key', `${t.id}: unknown event ${t.completeOn}`);
   }
   return issues;

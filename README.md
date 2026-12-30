@@ -28,6 +28,8 @@ Move with WASD/arrow keys or drag anywhere on the lower part of the screen (floa
 automatically in front of you; resources are picked up by walking over them. Walk into camp warmth to deposit,
 stand on a build pad to build, escort the survivor home, and assign them as Stoker. Esc pauses. After a
 failure, Retry restarts from the checkpoint taken just before the blizzard.
+Some levels end differently: a wolf pack attacks the fire (2, 5, 13), lost people must be brought home
+before the storm lands (4, 7, 11), or everyone flees an avalanche by dog sled (6, 8, 12).
 
 First Playwright run without `PW_CHANNEL` needs `npx playwright install chromium`.
 

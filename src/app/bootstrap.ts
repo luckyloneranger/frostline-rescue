@@ -359,6 +359,7 @@ export function bootstrap(parent: HTMLElement): { shell: Shell } {
     store,
     order: LEVEL_ORDER,
     levelName: (id) => t(getLevel(id)?.nameKey ?? id),
+    level: getLevel,
     levelParSec: (id) => getLevel(id)?.parSec,
     levelFinale: (id) => getLevel(id)?.finale?.kind,
     levelHasSled: (id) => getLevel(id)?.sled !== undefined,

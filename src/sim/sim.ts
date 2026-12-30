@@ -18,6 +18,7 @@ import { buildSnapshot } from './snapshot';
 import { effectiveLevel } from './open-tiles';
 import { createInitialState, type GameState } from './state';
 import { SYSTEM_ORDER } from './systems';
+import { stepTutorial } from './tutorial';
 import { chooseUpgrade, offerUpgrade, upgradedBalance } from './upgrades';
 
 const DT = SIM_TICK_MS / 1000;
@@ -146,6 +147,7 @@ export function createSim(options: SimOptions): Sim {
       // 2-12. Fixed system order.
       for (const sys of SYSTEM_ORDER) sys.run(state, ctx);
       offerUpgrade(state, ctx);
+      stepTutorial(state, level, [...events], ctx.emit);
       if (checkpointRequested) {
         retryCheckpoint = makeCheckpoint();
         events.push({ type: 'CheckpointCreated', tick: state.tick });
