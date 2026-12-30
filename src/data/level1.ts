@@ -153,12 +153,12 @@ export const LEVEL_1: LevelData = {
     ],
   },
   tutorials: [
-    { id: 'tut-move', textKey: 'tut.moveRope', completeOn: 'SnowDepthReduced', anchor: { x: 7.5, y: 18.5 } },
+    { id: 'tut-move', textKey: 'tut.moveRope', completeOn: 'SnowRoped', anchor: { x: 7.5, y: 18.5 } },
     { id: 'tut-collect', textKey: 'tut.collect', showOn: 'TileRevealed', completeOn: 'ResourceCollected' },
     { id: 'tut-deposit', textKey: 'tut.deposit', showOn: 'ResourceCollected', completeOn: 'ResourcesDeposited', anchor: { x: 7.5, y: 19.5 } },
     { id: 'tut-build', textKey: 'tut.build', showOn: 'ResourcesDeposited', completeOn: 'BuildStarted', anchor: { x: 7.5, y: 19.5 } },
     { id: 'tut-rescue', textKey: 'tut.rescue', showOn: 'SurvivorFound', completeOn: 'SurvivorRescued', anchor: { x: 7.5, y: 7.5 } },
-    { id: 'tut-rope', textKey: 'tut.rope', showOn: 'BuildingCompleted', completeOn: 'SurvivorFound' },
+    { id: 'tut-rope', textKey: 'tut.rope', showOn: 'BuildingCompleted', completeOn: 'SnowRoped' },
     { id: 'tut-stoker', textKey: 'tut.stoker', showOn: 'SurvivorRecovered', completeOn: 'WorkerAssigned' },
   ],
   // Rope loop: the player trails a rope from this post; circling snow rips it out.

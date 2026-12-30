@@ -89,3 +89,12 @@ All additive and optional. `SAVE_SCHEMA_VERSION` and `STATE_SCHEMA_VERSION` stay
 41. HUD: `computeLayout` takes an optional `counterRows`, so the supplies panel grows when many supplies are held. Supply letters are covered by their icons. The whiteout veil sits behind the HUD panels and leaves the middle of the screen clearer.
 42. `src/render3d/motion.ts` keeps the last two sim steps for blending, so the view must receive every step through `ingestStep`. It also picks the quality level from frame times, and returns to full quality when the screen itself is capped (for example by a phone's battery saver).
 43. Workers: `SurvivorSnapshot.work` (only for status `worker`) says what the worker faces and carries, whether they are at their spot, and why they are idle (`WorkerIdleReason`). `src/sim/worker-jobs.ts` works it out. The stoker walks between a coal pile and the furnace, the cook stands at the kitchen pot, and the gatherer carries goods home. Job rates are unchanged. New behaviour: a builder walks to an unlocked, affordable pad within 6 tiles of camp and starts it without the player, spending the stored supplies.
+
+## Hints, rope payoff and saved maps (2026-12-30)
+
+All additive and optional.
+
+- `src/sim/tutorial.ts` runs `LevelData.tutorials` (it was authored but never shown). `TutorialTriggerDef.requires?` holds a hint back until pads or objectives are done. Hints no longer pause the storm countdown. The HUD shows the newest hint for at most 20 seconds.
+- `src/content/rope-feel.ts` grades a rope loop as small, big (10 tiles) or huge (24). Sound and picture both read it; the rules of the game do not.
+- Survivor recovery is counted once, in `stepFollowers`, so it takes `rescue.recoverySec`. `stepWorkerNavigation` is gone.
+- `RunData.map?` stamps a saved run with the map it was made on (`src/persist/level-fit.ts`). A run from an older map is dropped at start-up with a notice.

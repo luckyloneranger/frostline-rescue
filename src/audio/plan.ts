@@ -3,6 +3,7 @@
 // stays readable when muted. All sounds are synthesised from these parameters at runtime
 // (original, no audio files); provenance in docs/asset-provenance.md.
 import type { ResourceType, SimSnapshot } from '../contracts';
+import { ripSize } from '../content/rope-feel';
 
 export interface Tone {
   /** Oscillator frequency, or the band-pass centre for 'noise'. */
@@ -25,6 +26,13 @@ export type SoundName =
   | 'pickup-coal'
   | 'pickup-food'
   | 'pickup-scrap'
+  | 'rope-rip'
+  | 'rope-rip-big'
+  | 'rope-rip-huge'
+  | 'wolf-growl'
+  | 'wolf-bite'
+  | 'wolf-caught'
+  | 'gust'
   | 'inventory-full'
   | 'deposit'
   | 'survivor-found'
@@ -62,7 +70,47 @@ export const UI_SOUNDS: readonly UiSound[] = ['ui-tap', 'ui-confirm', 'ui-back',
 
 const PICKUP_FREQ: Record<ResourceType, number> = { wood: 220, coal: 160, food: 440, scrap: 600 };
 
+/** The rope snaps tight, then packed snow tears out in a run of cracks and lands with a thud. */
+function rip(cracks: number, thud: number, chime: readonly number[]): readonly Tone[] {
+  const out: Tone[] = [
+    { freq: 210, slideTo: 640, dur: 0.09, type: 'sawtooth', gain: 0.05 },
+    { freq: 3000, dur: 0.05, type: 'noise', gain: 0.12, q: 1.5 },
+  ];
+  for (let i = 0; i < cracks; i++) out.push({ freq: 1900 - (i / cracks) * 1200, dur: 0.08 + i * 0.008, type: 'noise', gain: 0.12, q: 0.8, delay: 0.05 + i * 0.038 });
+  const land = 0.07 + cracks * 0.038;
+  out.push({ freq: 130, slideTo: 45, dur: 0.18 + thud * 0.12, type: 'sine', gain: 0.11 + thud * 0.02, delay: land }, { freq: 260, dur: 0.2 + thud * 0.15, type: 'noise', gain: 0.1, q: 0.5, delay: land });
+  chime.forEach((freq, i) => out.push({ freq, dur: 0.16 + i * 0.05, type: 'triangle', gain: 0.09, delay: land + 0.04 + i * 0.07 }));
+  return out;
+}
+
 export const SOUNDS: Readonly<Record<SoundName, readonly Tone[]>> = {
+  'rope-rip': rip(4, 0, []),
+  'rope-rip-big': rip(8, 1, [523, 784]),
+  'rope-rip-huge': rip(13, 2, [523, 659, 784, 1047]),
+  'wolf-growl': [
+    { freq: 92, slideTo: 70, dur: 0.55, type: 'sawtooth', gain: 0.09 },
+    { freq: 97, slideTo: 74, dur: 0.55, type: 'sawtooth', gain: 0.07, delay: 0.03 },
+    { freq: 320, dur: 0.5, type: 'noise', gain: 0.06, q: 1.4 },
+  ],
+  'wolf-bite': [
+    { freq: 420, slideTo: 150, dur: 0.14, type: 'sawtooth', gain: 0.09 },
+    { freq: 2300, dur: 0.05, type: 'noise', gain: 0.12, q: 2, delay: 0.08 },
+    { freq: 140, slideTo: 60, dur: 0.22, type: 'sine', gain: 0.12, delay: 0.09 },
+  ],
+  // A yelp, then a short lift for the prize.
+  'wolf-caught': [
+    { freq: 620, slideTo: 980, dur: 0.09, type: 'triangle', gain: 0.09 },
+    { freq: 900, slideTo: 480, dur: 0.16, type: 'triangle', gain: 0.08, delay: 0.09 },
+    { freq: 587, dur: 0.12, type: 'sine', gain: 0.11, delay: 0.28 },
+    { freq: 880, dur: 0.24, type: 'sine', gain: 0.11, delay: 0.39 },
+  ],
+  // A whoosh that swells and dies away, with the fire guttering under it.
+  gust: [
+    { freq: 500, dur: 0.5, type: 'noise', gain: 0.09, q: 0.9 },
+    { freq: 1100, dur: 0.6, type: 'noise', gain: 0.11, q: 1.2, delay: 0.16 },
+    { freq: 700, dur: 0.7, type: 'noise', gain: 0.07, q: 0.9, delay: 0.4 },
+    { freq: 180, slideTo: 80, dur: 0.5, type: 'sine', gain: 0.07, delay: 0.2 },
+  ],
   step: [{ freq: 380, dur: 0.06, type: 'noise', gain: 0.05, q: 1.2 }],
   // Crunch plus a falling scrape; the engine varies pitch per hit so repeats do not sound identical.
   shovel: [
@@ -212,6 +260,11 @@ export const STEP_INTERVAL_SEC = 0.34;
 /** Haptic patterns (ms) for the cues that warrant one; honoured only when settings.haptics is on. */
 export const HAPTICS: Readonly<Partial<Record<SoundName, number | readonly number[]>>> = {
   rescue: [30, 40, 30],
+  'rope-rip': 25,
+  'rope-rip-big': [30, 30, 50],
+  'rope-rip-huge': [30, 30, 40, 30, 90],
+  'wolf-bite': 120,
+  'wolf-caught': [30, 40, 60],
   'low-fuel': 60,
   'furnace-out': [80, 60, 80],
   'blizzard-start': [120, 80, 120],
@@ -247,6 +300,11 @@ export function soundsForSnapshot(snap: SimSnapshot): SoundName[] {
       case 'SnowDepthReduced':
         add('shovel');
         break;
+      case 'SnowRoped': {
+        const size = ripSize(e.tiles.length);
+        add(size === 'small' ? 'rope-rip' : `rope-rip-${size}`);
+        break;
+      }
       case 'ResourceCollected':
         add(`pickup-${e.resource}` as SoundName);
         break;
@@ -322,16 +380,16 @@ export function soundsForSnapshot(snap: SimSnapshot): SoundName[] {
         add('survivor-lost');
         break;
       case 'WolfStalks':
-        add('avalanche-warning');
+        add('wolf-growl');
         break;
       case 'WolfBit':
-        add('collapse');
+        add('wolf-bite');
         break;
       case 'WolfCaught':
-        add('rescue');
+        add('wolf-caught');
         break;
       case 'GustHit':
-        add('avalanche-fall');
+        add('gust');
         break;
       case 'UpgradeChosen':
         add('upgrade');

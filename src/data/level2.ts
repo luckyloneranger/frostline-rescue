@@ -195,8 +195,8 @@ export const LEVEL_2: LevelData = {
   },
   tutorials: [
     { id: 'tut2-route', textKey: 'tut2.route', completeOn: 'SurvivorFound', anchor: { x: 7.5, y: 17.5 } },
-    { id: 'tut2-bridge', textKey: 'tut2.bridge', showOn: 'SurvivorRecovered', completeOn: 'BuildStarted', anchor: { x: 11.5, y: 13.5 } },
-    { id: 'tut2-cook', textKey: 'tut2.cook', showOn: 'BuildingCompleted', completeOn: 'WorkerAssigned' },
+    { id: 'tut2-bridge', textKey: 'tut2.bridge', showOn: 'SurvivorRecovered', requires: ['pad-furnace-1'], completeOn: 'BuildStarted', anchor: { x: 11.5, y: 13.5 } },
+    { id: 'tut2-cook', textKey: 'tut2.cook', showOn: 'BuildingCompleted', requires: ['pad-kitchen-1'], completeOn: 'WorkerAssigned' },
   ],
   cameraBounds: { x: 0, y: 0, width: 16, height: 26 },
   rngSeed: 20261230,

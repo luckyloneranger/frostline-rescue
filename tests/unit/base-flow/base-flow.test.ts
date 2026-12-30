@@ -5,7 +5,7 @@ import type { EventPayload, SimSystem, SystemContext } from '../../../src/sim/co
 import { bindRng } from '../../../src/sim/rng';
 import { deserializeState, hashString, serializeState } from '../../../src/sim/serialization';
 import { createInitialState, type GameState } from '../../../src/sim/state';
-import { stepDepositsAndBuild, stepWorkerJobs, stepWorkerNavigation } from '../../../src/sim/systems/base';
+import { stepDepositsAndBuild, stepWorkerJobs } from '../../../src/sim/systems/base';
 import { stepObjectives } from '../../../src/sim/systems/flow';
 
 type Script = (state: GameState, tick: number) => void;
@@ -19,7 +19,6 @@ vi.mock('../../../src/sim/systems', async () => {
   return {
     SYSTEM_ORDER: [
       { name: 'script', run: scripted },
-      { name: 'nav', run: base.stepWorkerNavigation },
       { name: 'build', run: base.stepDepositsAndBuild },
       { name: 'jobs', run: base.stepWorkerJobs },
       { name: 'objectives', run: flow.stepObjectives },
@@ -87,7 +86,7 @@ function harness(state: GameState, actions: GameAction[] = [], level: LevelData 
 function tick(state: GameState, actions: GameAction[] = []) {
   state.tick += 1;
   const h = harness(state, actions);
-  for (const s of [stepWorkerNavigation, stepDepositsAndBuild, stepWorkerJobs, stepObjectives]) s(state, h.ctx);
+  for (const s of [stepDepositsAndBuild, stepWorkerJobs, stepObjectives]) s(state, h.ctx);
   return h;
 }
 
@@ -175,15 +174,10 @@ describe('workers and furnace', () => {
     s.camp.storage = { wood: 4, coal: 2 };
     runUntilBuilt(s, 'pad-furnace');
     const sv = s.survivors[0]!;
-    sv.status = 'resting';
+    sv.status = 'worker';
     sv.pos = { x: 5.5, y: 5 };
-    for (let i = 0; i < 80 && sv.status === 'resting'; i++) tick(s);
     return s;
   }
-  it('resting survivor becomes a worker after the recovery period', () => {
-    const s = withFurnaceAndWorker();
-    expect(s.survivors[0]?.status).toBe('worker');
-  });
   it('ASSIGN_WORKER sets the stoker role immediately; stoker feeds the furnace', () => {
     const s = withFurnaceAndWorker();
     s.camp.storage = { coal: 4 };

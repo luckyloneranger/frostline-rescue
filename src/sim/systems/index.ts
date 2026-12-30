@@ -1,7 +1,7 @@
 // Fixed update order (spec 11.3). Step 1 (apply actions), 13 (emit) and 14 (snapshot) are in sim.ts.
 // Only the integrator changes this ordering.
 import type { SimSystem } from '../context';
-import { stepDepositsAndBuild, stepObjectives, stepWorkerJobs, stepWorkerNavigation } from './base-flow';
+import { stepDepositsAndBuild, stepObjectives, stepWorkerJobs } from './base-flow';
 import { stepGusts } from '../gusts';
 import { stepRope } from '../rope';
 import { stepWolves } from '../wolves';
@@ -15,7 +15,6 @@ export const SYSTEM_ORDER: readonly { readonly name: string; readonly run: SimSy
   { name: 'reveal', run: stepReveal },
   { name: 'pickups', run: stepPickups },
   { name: 'followers', run: stepFollowers },
-  { name: 'workerNavigation', run: stepWorkerNavigation },
   { name: 'depositsAndBuild', run: stepDepositsAndBuild },
   { name: 'workerJobs', run: stepWorkerJobs },
   { name: 'wolves', run: stepWolves },

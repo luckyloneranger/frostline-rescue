@@ -13,6 +13,8 @@ Sound coverage (`SOUNDS` in `src/audio/plan.ts`, mapped from domain events in `s
 | Area | Sounds |
 |---|---|
 | Movement and clearing | `step` (footsteps every 0.34 s while moving, from `update`), `shovel` (noise crunch + scrape, pitch cycles through 5 variations) |
+| Rope | `rope-rip`, `rope-rip-big` (10 tiles or more), `rope-rip-huge` (24 or more): snap, tearing cracks, thud, and a rising chime for the larger ones |
+| Wolves and gusts | `wolf-growl`, `wolf-bite`, `wolf-caught`, `gust` |
 | Pickups | `pickup-wood`, `pickup-coal`, `pickup-food`, `pickup-scrap`, `inventory-full` |
 | Camp | `deposit`, `build-start`, `build-complete`, `upgrade`, `worker`, `sled` |
 | Furnace | warm hum loop (follows fuel), `fuel-add`, `low-fuel` (soft, 8 s cooldown), `furnace-out` |

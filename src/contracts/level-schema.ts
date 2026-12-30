@@ -82,6 +82,8 @@ export interface TutorialTriggerDef {
   readonly textKey: string;
   /** Shown when this event fires (or at level start if omitted). */
   readonly showOn?: DomainEventType;
+  /** Additive: pad or objective ids that must be done before it can show. */
+  readonly requires?: readonly string[];
   /** Hidden once the player demonstrates the action (event fires). */
   readonly completeOn: DomainEventType;
   /** World-space anchor for the prompt, if any. */

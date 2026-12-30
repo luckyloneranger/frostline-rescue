@@ -23,10 +23,12 @@ const CSS = `
 .fr3d-role{color:#fff;font-size:11px;background:rgba(29,49,66,.72);border-radius:8px;padding:3px 6px}
 .fr3d-role[data-state=idle]{background:#ffd23f;color:#1D3142}
 .fr3d-gain{color:#fff;font-size:22px;-webkit-text-stroke:5px #1D3142;paint-order:stroke fill}
+.fr3d-shout{color:#ffd23f;font-size:min(34px,7vw);font-style:italic;-webkit-text-stroke:7px #1D3142;paint-order:stroke fill;letter-spacing:.5px}
+.fr3d-shout[data-state=huge]{font-size:min(46px,8vw);color:#ff9d2e}
 .fr3d-gain img{width:22px;height:22px}
 `;
 
-export type LabelKind = 'pad' | 'help' | 'warn' | 'role' | 'gain';
+export type LabelKind = 'pad' | 'help' | 'warn' | 'role' | 'gain' | 'shout';
 
 interface Label {
   readonly el: HTMLDivElement;
@@ -124,7 +126,7 @@ export class Labels {
     l.el.hidden = false;
     l.el.style.transform = `translate(${left.toFixed(1)}px,${top.toFixed(1)}px) scale(${(opts.scale ?? 1).toFixed(3)})`;
     // Shouts and gains slide under the corner panels instead of cluttering them.
-    const covered = kind !== 'pad' && ((top < 64 && left < 184) || (top < 134 && left + l.w > W - 146));
+    const covered = kind !== 'pad' && kind !== 'shout' && ((top < 64 && left < 184) || (top < 134 && left + l.w > W - 146));
     l.el.style.opacity = String(covered ? 0 : (opts.opacity ?? 1));
   }
 

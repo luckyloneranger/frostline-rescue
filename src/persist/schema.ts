@@ -75,6 +75,8 @@ export interface RunData {
   readonly levelId: string;
   readonly current: Checkpoint;
   readonly retry: Checkpoint | null;
+  /** Additive: which version of the level's map it was made on (see level-fit.ts). Absent in older saves. */
+  readonly map?: string;
 }
 
 export interface SavePayloads {
@@ -245,7 +247,7 @@ export function validateRun(raw: unknown): RunData | null {
   if (!current) return null;
   // A damaged retry checkpoint does not invalidate the progress save; it is dropped.
   const retry = raw.retry == null ? null : validateCheckpoint(raw.retry, raw.levelId);
-  return { levelId: raw.levelId, current, retry };
+  return { levelId: raw.levelId, current, retry, ...(typeof raw.map === 'string' ? { map: raw.map } : {}) };
 }
 
 const VALIDATORS: { readonly [K in SaveKind]: (raw: unknown) => SavePayloads[K] | null } = {
