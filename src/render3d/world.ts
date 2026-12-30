@@ -20,8 +20,10 @@ import { box, clamp01, ease, hash, Kit, KIT_MATERIAL, lightShadow, popOut, rock 
 import { Wolf } from './wolf';
 import { Labels } from './labels';
 import { QualityPicker, StepBlend } from './motion';
+import { fireSpot, PersonMotion, turnToward, wrap, type PersonInput } from './people';
 import { BEACON_HEIGHT, boat, boulder, building, campfire, coalBin, debris, driftwoodGeometry, lanternString, pineGeometry, ropePost, signpost, snowman, STACK_STEP, supplyGeometry, tent, wreck } from './props';
-import { Snowfield } from './snowfield';
+import { SnowCollars } from './snow-collar';
+import { HEIGHT, Snowfield } from './snowfield';
 
 /** Camera turn. Input is rotated by the same angle, so "up" always walks away from the viewer. */
 export const VIEW_YAW = 0.3;
@@ -62,6 +64,9 @@ interface Built {
 const SKIES = { tundra: { calm: 0xbcdcf6, storm: 0x4c6c9c }, coast: { calm: 0xb4dbe2, storm: 0x4a7688 } } as const;
 /** Distance the drawn sled trails behind the hero (tiles). */
 const SLED_BEHIND = 1.15;
+/** Seconds a rescued person's thanks stay up. */
+const THANKS_SEC = 1.7;
+interface Person { readonly fig: Figure; ice: THREE.Mesh | null; readonly mo: PersonMotion; thanks: number }
 /** Most contact shadows drawn at once. */
 const BLOBS = 24;
 
@@ -114,7 +119,10 @@ export class World3D {
   private outfit: string | null = null;
   private deco: THREE.Object3D | null = null;
   private decoKey: string | null = null;
-  private readonly folk = new Map<string, { fig: Figure; ice: THREE.Mesh | null }>();
+  private readonly folk = new Map<string, Person>();
+  private readonly collars = new SnowCollars();
+  private readonly person: PersonInput = { dt: 0, status: 'hidden', x: 0, z: 0, snowTop: 0, heroX: 0, heroZ: 0, shown: false, frozen: false, riding: false, motion: true, front: VIEW_YAW, open: (x, z) => this.level.collision[Math.floor(z)]?.[Math.floor(x)] === '.',
+    shallow: (x, z) => this.person.open(x, z) && (this.steps.curr?.snow[Math.floor(z) * this.level.width + Math.floor(x)] ?? 0) < 3 };
   private readonly wolves = new Map<string, Wolf>();
   private readonly coalBin = new THREE.Group();
   private readonly coalLumps: THREE.Mesh[] = [];
@@ -211,7 +219,7 @@ export class World3D {
     this.scene.add(
       this.sun, this.sun.target, this.sky, this.fireLight, this.ground.mesh, this.snow.mesh, this.hero.root,
       this.puffs.mesh, this.smoke.mesh, this.sparks.mesh, this.flakes.points, this.rope.mesh, this.fire.group, this.pit,
-      this.hazards.root, this.prints.mesh, this.blobs, this.fireHalo.sprite, this.mouthHalo.sprite,
+      this.collars.mesh, this.hazards.root, this.prints.mesh, this.blobs, this.fireHalo.sprite, this.mouthHalo.sprite,
     );
     this.finale = level.finale ? new FinaleView(level, this.haloTex) : null;
     if (this.finale) this.scene.add(this.finale.root);
@@ -306,6 +314,7 @@ export class World3D {
         case 'SnowRoped': {
           for (const t of e.tiles) this.roped.add(t.y * s.width + t.x);
           this.ripPayoff(e.tiles);
+          if (ripSize(e.tiles.length) === 'huge') this.crewReact(s, 'cheer');
           if (particles) for (const t of e.tiles) this.puffs.burst(t.x + 0.5, 0.5, t.y + 0.5, { count: 6, color: 0xffffff, speed: 2.6, up: 4.4, size: 0.15, life: 0.8, spread: 0.5 });
           break;
         }
@@ -328,14 +337,32 @@ export class World3D {
             this.shake = Math.max(this.shake, 0.14);
             this.puffs.burst(p.position.x, 0.2, p.position.y, { count: particles ? 26 : 0, color: 0xffffff, speed: 4.2, up: 2.2, size: 0.18, life: 0.8, spread: 0.7, drag: 2.5 });
             this.confetti(p.position.x, 1.2, p.position.y, 16);
+            this.crewReact(s, 'cheer');
           }
           break;
         }
         case 'SurvivorRescued': {
           const f = s.survivors.find((q) => q.id === e.survivorId);
           if (f) this.confetti(f.position.x, 1, f.position.y, 14);
+          this.crewReact(s, this.riding(s) ? 'cheer' : 'greet', e.survivorId);
           break;
         }
+        case 'SurvivorFound': {
+          const f = s.survivors.find((q) => q.id === e.survivorId);
+          if (!f) break;
+          this.folk.get(f.id)?.mo.start('scramble');
+          if (particles) this.puffs.burst(f.position.x, 0.6, f.position.y, { count: 12, color: 0xffffff, speed: 2.8, up: 3.4, size: 0.11, life: 0.6, spread: 0.3 });
+          break;
+        }
+        case 'SurvivorWarmingStarted': {
+          const f = this.folk.get(e.survivorId);
+          if (f && particles) this.sparks.burst((f.mo.x + s.player.position.x) / 2, 0.8, (f.mo.z + s.player.position.y) / 2, { count: 7, color: 0xffb03a, speed: 0.5, up: 1.5, size: 0.045, life: 0.8, gravity: 0.6 });
+          break;
+        }
+        case 'SurvivorRecovered':
+          // Rested and ready to help.
+          if (s.survivors.some((q) => q.id === e.survivorId && q.status === 'worker')) this.folk.get(e.survivorId)?.mo.start('cheer');
+          break;
         case 'FuelAdded':
           // The stoker's load goes in through the furnace door.
           for (const w of s.survivors) {
@@ -448,6 +475,7 @@ export class World3D {
     this.hero.dispose();
     for (const f of this.folk.values()) f.fig.dispose();
     for (const w of this.wolves.values()) w.dispose();
+    this.collars.dispose();
     this.iceGeo.dispose();
     this.iceMat.dispose();
     for (const r of this.folkRings.values()) r.dispose();
@@ -618,6 +646,7 @@ export class World3D {
     this.hazards.clear();
     this.finale?.reset();
     this.aboard.clear();
+    for (const f of this.folk.values()) f.mo.reset(), (f.thanks = 0);
     this.groundSnow = null;
     this.towed = s.sled?.attached === true;
     this.sparks.clear();
@@ -691,9 +720,13 @@ export class World3D {
     else if (p.collapsed) pose = 'down';
     else if (riding) pose = 'ride';
     else if (p.moving) pose = this.time < this.digUntil || inSnow ? 'dig' : 'run';
+    const cold = pose === 'idle' ? this.warmed(s) : null;
+    if (cold) pose = 'offer';
+    h.act.t = this.time;
     h.pose = pose;
     h.frost = p.collapsed ? 1 : clamp01((35 - p.condition) / 35);
-    if (!p.collapsed) h.face(p.facing.x, p.facing.y, dt);
+    if (cold) h.face(cold.x - x, cold.z - z, dt, 9);
+    else if (!p.collapsed) h.face(p.facing.x, p.facing.y, dt);
     const speed = this.heroAt.speed;
     const towed = s.sled?.attached === true;
     const fresh = !inSnow && !p.collapsed && Math.hypot(x - s.camp.position.x, z - s.camp.position.y) > this.radius - 0.3;
@@ -876,10 +909,10 @@ export class World3D {
     }
   }
 
-  private personFor(id: string, i: number): { fig: Figure; ice: THREE.Mesh | null } {
+  private personFor(id: string, i: number): Person {
     let f = this.folk.get(id);
     if (!f) {
-      f = { fig: new Figure(SURVIVOR_OUTFITS[i % SURVIVOR_OUTFITS.length]!, false), ice: null };
+      f = { fig: new Figure(SURVIVOR_OUTFITS[i % SURVIVOR_OUTFITS.length]!, false), ice: null, mo: new PersonMotion(this.folk.size + 1), thanks: 0 };
       f.fig.root.scale.setScalar(1.02);
       this.folk.set(id, f);
       this.scene.add(f.fig.root);
@@ -910,52 +943,92 @@ export class World3D {
       this.gains.push({ x: at.x, y: 1.1, z: at.y, text: pt('workers.meal'), r: 'food', t: 0 });
     }
     this.meals = s.camp.meals;
+    this.collars.begin();
+    const riding = this.riding(s);
+    const hx = this.heroAt.x;
+    const hz = this.heroAt.z;
     s.survivors.forEach((sv, i) => {
       const shown = sv.status !== 'hidden' || this.calling(s, sv);
       const f = this.personFor(sv.id, i);
-      const fig = f.fig;
+      const { fig, mo } = f;
       fig.root.visible = shown;
       const ringId = this.folkRings.get(sv.id) ?? new ProgressRing(0.62, 0xffb020);
       if (!this.folkRings.has(sv.id)) {
         this.folkRings.set(sv.id, ringId);
         this.scene.add(ringId.mesh);
       }
-      ringId.set(sv.position.x, sv.position.y, sv.status === 'warming' ? sv.progress : null);
-      if (!shown) return;
       const was = this.steps.prev?.survivors[i]?.position;
-      const x = this.steps.at(was?.x, sv.position.x, alpha);
-      const z = this.steps.at(was?.y, sv.position.y, alpha);
-      const vx = was ? sv.position.x - was.x : 0;
-      const vz = was ? sv.position.y - was.y : 0;
-      const speed = Math.hypot(vx, vz) * 20;
-      // Buried people stand up to the chest in snow, so their waving arms show above it.
-      const buried = sv.status === 'hidden' ? 0.62 : 0;
-      fig.root.position.set(x, ease(fig.root.position.y, buried, 8, dt), z);
+      const crew = sv.status === 'worker' || sv.status === 'resting';
+      const seated = riding && crew;
+      const ice = sv.freeze?.frozen === true;
+      const camp = this.level.camp;
+      const p = this.person;
+      p.dt = dt;
+      p.status = sv.status;
+      p.x = this.steps.at(was?.x, sv.position.x, alpha);
+      p.z = this.steps.at(was?.y, sv.position.y, alpha);
+      // Buried people are held by the snow on their own tile; walkers wade through whatever they cross.
+      const still = sv.status === 'hidden';
+      p.snowTop = HEIGHT[s.snow[Math.floor(still ? p.z : mo.z) * s.width + Math.floor(still ? p.x : mo.x)] ?? 0] ?? 0;
+      p.heroX = hx;
+      p.heroZ = hz;
+      p.shown = shown;
+      p.frozen = ice;
+      p.riding = seated;
+      p.motion = motion;
+      if (sv.status === 'resting' && !mo.rest && !seated) mo.rest = this.placeByFire(s, sv.id, p.x, p.z);
+      mo.step(p);
+      // Nobody stands inside anybody else.
+      const loose = sv.status === 'following' || sv.status === 'resting' || sv.status === 'separated' || (sv.status === 'stranded' && !ice);
+      if (loose) for (const o of this.folk.values()) if (o !== f && o.fig.root.visible) mo.push(mo.x - o.mo.x, mo.z - o.mo.z, undefined, dt);
+      ringId.set(mo.x, mo.z, sv.status === 'warming' ? sv.progress : null);
+      if (!shown) return;
+      const { x, z, speed } = mo;
+      fig.root.position.set(x, mo.y, z);
+      if (mo.line !== null) this.collars.add(x, z, mo.line, mo.strain);
+      this.personCue(f);
       let pose: Pose = 'idle';
       let working = false;
-      const camp = this.level.camp;
+      const act = mo.acting;
+      fig.act.t = mo.clock;
+      fig.act.k = mo.near;
       if (s.phase === 'won') pose = 'cheer';
       else if (sv.status === 'collapsed') pose = 'down';
-      else if (this.riding(s) && (sv.status === 'worker' || sv.status === 'resting')) pose = 'sit';
-      else if (sv.status === 'hidden' || sv.status === 'stranded' || sv.status === 'separated') pose = 'help';
-      else if (speed > 0.35) pose = 'run';
+      else if (seated) pose = act === 'cheer' ? 'huzzah' : 'sit';
+      else if (act === 'scramble' || act === 'thanks') {
+        pose = act;
+        fig.act.t = mo.t;
+      } else if (sv.status === 'hidden') pose = 'buried';
+      else if (sv.status === 'stranded' || sv.status === 'separated') pose = 'help';
+      else if (mo.running) pose = 'run';
+      else if (act && !sv.work?.carrying) pose = act;
       else if (sv.work && sv.role && !sv.work.idle && sv.work.atSpot) {
         pose = sv.role === 'stoker' ? (sv.work.carrying ? 'idle' : 'dig') : sv.role === 'cook' ? 'stir' : sv.role === 'builder' ? 'work' : 'idle';
         working = pose === 'stir' || pose === 'work';
       } else if (sv.work?.idle && sv.work.idle !== 'noJob' && sv.work.idle !== 'furnaceFull') pose = 'idle';
-      else if (sv.status === 'resting' || sv.status === 'worker' || sv.status === 'warming') pose = 'warm';
-      const ice = sv.freeze?.frozen === true;
+      else if (sv.status === 'warming') {
+        pose = 'hug';
+        fig.act.k = sv.progress;
+      } else if (crew) pose = 'warm';
       if (ice) pose = 'idle';
       this.setIce(f, ice ? 1 - (sv.status === 'warming' ? sv.progress : 0) : 0, x, fig.root.position.y, z);
       fig.pose = pose;
       const cold = sv.status === 'hidden' || sv.status === 'stranded' ? (sv.freeze ? 1 - sv.freeze.left * 0.75 : 1) : sv.status === 'warming' ? 1 - sv.progress : sv.status === 'collapsed' ? 1 : 0;
       fig.frost = ease(fig.frost, cold, 6, dt);
-      if (pose === 'run') fig.face(vx, vz, dt);
+      const nearHero = mo.near > 0.05 || sv.status === 'warming' || sv.status === 'following';
+      if (pose === 'greet') fig.face(this.newcomer.x - x, this.newcomer.z - z, dt, 10);
+      else if (pose === 'run') fig.face(mo.headX, mo.headZ, dt);
       else if (sv.work && sv.role) fig.face(sv.work.focus.x - x, sv.work.focus.y - z + 0.01, dt, 9);
-      else if (sv.status === 'resting' || sv.status === 'worker') fig.face(camp.x - x, camp.y - z + 0.01, dt, 7);
-      else if (sv.status === 'warming' || sv.status === 'following') fig.face(s.player.position.x - x, s.player.position.y - z, dt, 7);
-      else fig.face(Math.sin(VIEW_YAW), Math.cos(VIEW_YAW), dt, 7);
-      fig.setJob(sv.status === 'worker' && pose !== 'sit' ? sv.role : null);
+      else if (crew) fig.face(camp.x - x, camp.y - z + 0.01, dt, 7);
+      else {
+        // Toward the hero, though people calling for help never turn their face right away from the camera.
+        const a = !nearHero ? VIEW_YAW : turnToward(hx - x, hz - z, VIEW_YAW, sv.status === 'hidden' || sv.status === 'stranded' ? 1.3 : Math.PI);
+        fig.face(Math.sin(a), Math.cos(a), dt, 7);
+      }
+      const looks = (crew ? mo.glance > 0 : sv.status === 'following') && !seated && pose !== 'run';
+      fig.look = looks ? Math.max(-1.1, Math.min(1.1, wrap(Math.atan2(hx - x, hz - z) - fig.root.rotation.y))) : 0;
+      fig.root.rotation.y += mo.twist;
+      fig.setJob(sv.status === 'worker' && !seated ? sv.role : null);
       this.setHeld(fig.hands, sv.role === 'stoker' ? (sv.work?.carrying ?? null) : null);
       this.setHeld(fig.pack, sv.role === 'gatherer' ? (sv.work?.carrying ?? null) : null);
       fig.update(ice ? 0 : dt, speed, 0, motion);
@@ -965,6 +1038,7 @@ export class World3D {
         else this.puffs.burst(x + (at.x - x) * 0.45, 0.5, z + (at.y - z) * 0.45, { count: 3, color: 0xf0c58a, speed: 1.3, up: 2, size: 0.045, life: 0.45, spread: 0.08 });
       }
     });
+    this.collars.end();
     // A retry can take back people who only turn up in the ending.
     for (const [id, f] of this.folk) if (!s.survivors.some((v) => v.id === id)) {
       f.fig.root.visible = false;
@@ -989,8 +1063,51 @@ export class World3D {
     }
   }
 
+  /** Where the last person walked into camp, for the others to wave at. */
+  private readonly newcomer = { x: 0, z: 0 };
+
+  /** The person the hero is warming, as drawn. */
+  private warmed(s: SimSnapshot): PersonMotion | null {
+    for (const sv of s.survivors) if (sv.status === 'warming') return this.folk.get(sv.id)?.mo ?? null;
+    return null;
+  }
+
+  /** People at camp, and those on the way there, answer good news one after the other. */
+  private crewReact(s: SimSnapshot, beat: 'greet' | 'cheer', about?: string): void {
+    const who = about ? s.survivors.find((q) => q.id === about) : undefined;
+    if (who) {
+      this.newcomer.x = who.position.x;
+      this.newcomer.z = who.position.y;
+    }
+    let n = 0;
+    for (const sv of s.survivors) {
+      if (sv.id === about || (sv.status !== 'worker' && sv.status !== 'resting' && (beat === 'greet' || sv.status !== 'following'))) continue;
+      this.folk.get(sv.id)?.mo.start(beat, 0.1 + n++ * 0.16);
+    }
+  }
+
+  /** Room at the fire for someone who just came in, clear of buildings and of the others. */
+  private placeByFire(s: SimSnapshot, id: string, x: number, z: number): { x: number; z: number } {
+    const taken: { x: number; z: number }[] = [];
+    for (const [k, o] of this.folk) if (k !== id) taken.push(o.mo.rest ?? o.mo);
+    for (const p of s.camp.pads) if (p.state === 'built' || p.state === 'building') for (const k of [-0.7, 0, 0.7]) taken.push({ x: p.position.x + k, z: p.position.y });
+    return fireSpot(this.level.camp.x, this.level.camp.y, x, z, VIEW_YAW, taken, { x: 0, z: 0 });
+  }
+
+  /** Snow thrown about, and the thanks, at the moments PersonMotion names. */
+  private personCue(f: Person): void {
+    const { cue, x, z, line } = f.mo;
+    if (!cue) return;
+    if (cue === 'thanks') f.thanks = THANKS_SEC;
+    if (this.opts.reducedParticles) return;
+    if (cue === 'emerge') this.puffs.burst(x, line ?? 0.5, z, { count: 14, color: 0xffffff, speed: 2, up: 3.6, size: 0.13, life: 0.7, spread: 0.25 });
+    else if (cue === 'slip') this.puffs.burst(x, line ?? 0.5, z, { count: 4, color: 0xffffff, speed: 1.3, up: 1.5, size: 0.08, life: 0.45, spread: 0.32 });
+    else if (cue === 'land') this.puffs.burst(x, 0.05, z, { count: 8, color: 0xffffff, speed: 2, up: 1.6, size: 0.1, life: 0.5, spread: 0.25 });
+    else if (cue === 'shake') this.puffs.burst(x, 0.9, z, { count: 14, color: 0xffffff, speed: 2.6, up: 1.4, size: 0.07, life: 0.55, spread: 0.2 });
+  }
+
   /** A block of ice round someone who froze; it shrinks as they are warmed and shatters when they are free. */
-  private setIce(f: { ice: THREE.Mesh | null }, left: number, x: number, y: number, z: number): void {
+  private setIce(f: Person, left: number, x: number, y: number, z: number): void {
     if (left <= 0) {
       if (!f.ice) return;
       this.scene.remove(f.ice);
@@ -1507,10 +1624,19 @@ export class World3D {
     for (const sv of s.survivors) {
       const calls = this.calling(s, sv) || sv.status === 'stranded' || sv.status === 'separated';
       const ice = calls && sv.freeze?.frozen === true;
+      const f = this.folk.get(sv.id);
+      if (f && f.thanks > 0) {
+        // Rescued: a short thank you takes the place of the shout.
+        f.thanks -= dt;
+        const t = THANKS_SEC - f.thanks;
+        const at = this.screen(f.mo.x, f.mo.y + 1.6, f.mo.z);
+        if (at.ok) l.put(sv.id, 'thanks', pt('world.thanks'), at.x, at.y, { opacity: clamp01(f.thanks * 5), scale: this.opts.reducedMotion ? 1 : popOut(clamp01(t * 4)) });
+        continue;
+      }
       const text = ice ? pt('world.frozen') : calls ? tk('world.helpShout') : sv.status === 'collapsed' ? tk('a11y.world.collapsed') : this.jobLabel(sv);
       if (!text) continue;
       if (this.riding(s) && !calls) continue;
-      const at = this.screen(sv.position.x, calls ? 2.1 : 1.65, sv.position.y);
+      const at = f ? this.screen(f.mo.x, (calls ? 1.55 : 1.65) + Math.max(0, f.mo.y), f.mo.z) : this.screen(sv.position.x, 1.65, sv.position.y);
       if (calls && isParty(sv) && !this.inView(at)) this.pointer(sv.id, 'help', text, sv.position.x, sv.position.y);
       else if (at.ok) l.put(sv.id, calls ? 'help' : 'role', text, at.x, at.y, { ...(ice ? { state: 'ice' } : sv.work?.idle ? { state: 'idle' } : {}), ...(calls && sv.freeze && !ice ? { meter: sv.freeze.left } : {}), scale: calls && !ice && !this.opts.reducedMotion ? 1 + Math.sin(this.time * 7 + sv.position.x) * 0.07 : 1 });
     }

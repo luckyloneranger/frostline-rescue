@@ -248,6 +248,7 @@ export const ES: Readonly<Record<MessageKey, string>> = {
   'fail.swept.title': 'Sepultados',
   'world.ripBig': '¡GRAN VUELTA!',
   'world.ripHuge': '¡VUELTA ENORME!',
+  'world.thanks': '¡Gracias!',
   'save.mapChanged': 'El nivel que tenías guardado ha cambiado, así que empezará de nuevo.',
   'stars.survive': 'Sobrevive a la ventisca',
   'stars.everyone': 'Salva a todos antes de que se congelen',

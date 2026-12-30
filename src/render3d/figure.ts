@@ -3,9 +3,10 @@
 import * as THREE from 'three';
 import type { WorkerRole } from '../contracts';
 import { ball, box, clamp01, cyl, ease, furRing, hash, Kit, loft, paint, ring, sculpt, wobble } from './kit';
+import { peoplePose, type PeoplePose } from './people';
 import { surfaceMaterial } from './surfaces';
 
-export type Pose = 'idle' | 'run' | 'dig' | 'help' | 'warm' | 'work' | 'stir' | 'cheer' | 'down' | 'ride' | 'sit';
+export type Pose = 'idle' | 'run' | 'dig' | 'help' | 'warm' | 'work' | 'stir' | 'cheer' | 'down' | 'ride' | 'sit' | PeoplePose;
 
 export interface Outfit {
   readonly coat: number;
@@ -292,6 +293,10 @@ export class Figure {
   pose: Pose = 'idle';
   /** 0 = healthy colours, 1 = frozen blue. */
   frost = 0;
+  /** Clock (seconds) and amount 0..1 for the poses in people.ts. */
+  readonly act = { t: 0, k: 0 };
+  /** Turn of the head on top of the pose, for looking at someone (radians). */
+  look = 0;
   private readonly body = new THREE.Group();
   private readonly head = new THREE.Group();
   private readonly armL = new THREE.Group();
@@ -404,6 +409,8 @@ export class Figure {
     let headY = 0;
     let fall = 0;
     let sit = 0;
+    /** Reaching poses keep their reach with reduced motion. */
+    let full = this.pose === 'help' || this.pose === 'cheer';
     // Elbows (negative bends the hand up and forward) and knees.
     let eL = -0.3;
     let eR = -0.3;
@@ -508,6 +515,16 @@ export class Figure {
         bodyY = Math.abs(s) * 0.035;
         roll = s * 0.05;
         break;
+      case 'buried':
+      case 'scramble':
+      case 'hug':
+      case 'offer':
+      case 'thanks':
+      case 'greet':
+      case 'huzzah':
+        ({ legs, kL, kR, sit, aLx, aRx, aLz, aRz, eL, eR, bodyY, lean, roll, headY } = peoplePose(this.pose, this.act.t, this.act.k));
+        full = true;
+        break;
       case 'down':
         fall = 1;
         aLz = -1.1;
@@ -526,12 +543,12 @@ export class Figure {
       aRz = -0.2;
       eL = eR = -0.7;
     }
-    if (this.jobParts[1]) this.jobParts[1].visible = !holding && this.pose !== 'cheer' && this.pose !== 'down';
+    if (this.jobParts[1]) this.jobParts[1].visible = !holding && this.pose !== 'cheer' && this.pose !== 'greet' && this.pose !== 'down';
     if (this.frost > 0.3 && this.pose !== 'down') roll += Math.sin(this.phase * 16) * 0.02 * amp;
     // Chin up a little, so faces show from the high camera.
     headX = -lean * 0.7 - (this.pose === 'down' ? 0 : 0.16);
     const set = (o: THREE.Object3D, x: number, z: number): void => {
-      o.rotation.x = ease(o.rotation.x, x * (this.pose === 'help' || this.pose === 'cheer' ? 1 : 0.4 + 0.6 * amp), 22, dt);
+      o.rotation.x = ease(o.rotation.x, x * (full ? 1 : 0.4 + 0.6 * amp), 22, dt);
       o.rotation.z = ease(o.rotation.z, z, 22, dt);
     };
     // The upper arm gives way by half of what the elbow bends, so hands stay where the pose puts them.
@@ -548,13 +565,13 @@ export class Figure {
     this.body.rotation.x = ease(this.body.rotation.x, lean, 14, dt);
     this.body.rotation.z = ease(this.body.rotation.z, roll * amp, 20, dt);
     this.head.rotation.x = ease(this.head.rotation.x, headX, 14, dt);
-    this.head.rotation.y = ease(this.head.rotation.y, headY * amp, 6, dt);
+    this.head.rotation.y = ease(this.head.rotation.y, headY * amp + this.look, 6, dt);
     this.root.rotation.x = ease(this.root.rotation.x, fall * -1.35, 9, dt);
     this.root.rotation.order = 'YXZ';
     // The tower of goods sways behind the movement.
     this.pack.rotation.x = -this.body.rotation.x + (motion ? -clamp01(speed / 3) * 0.12 + c * 0.03 * loaded : 0);
     this.pack.rotation.z = -this.body.rotation.z + (motion ? s * 0.035 * loaded : 0);
-    if (this.tool) this.tool.visible = this.pose !== 'cheer' && this.pose !== 'down';
+    if (this.tool) this.tool.visible = this.pose !== 'cheer' && this.pose !== 'offer' && this.pose !== 'down';
     this.material.color.lerpColors(this.white, this.ice, clamp01(this.frost) * 0.6);
   }
 
