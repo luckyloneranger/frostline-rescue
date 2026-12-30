@@ -46,6 +46,8 @@ export interface LevelRow {
   readonly previousName?: string;
   /** P1 additive: the level authors an optional sled. */
   readonly hasSled?: boolean;
+  /** Additive (star goals): the level has a time goal, so its card shows stars. */
+  readonly hasStars?: boolean;
 }
 
 export interface SettingsModel {
@@ -77,6 +79,7 @@ export interface ShellDeps {
   readonly levelName: (id: string) => string;
   /** P1 additive: whether a level authors an optional sled (level-select card note). */
   readonly levelHasSled?: (id: string) => boolean;
+  readonly levelHasStars?: (id: string) => boolean;
   readonly view: ShellView;
   /** Starts (or restarts) gameplay for a level. */
   readonly launch: (req: LaunchRequest) => void;
@@ -193,6 +196,7 @@ export function createShell(deps: ShellDeps): Shell {
             ...(record ? { record } : {}),
             ...(prev !== undefined ? { previousName: deps.levelName(prev) } : {}),
             ...(deps.levelHasSled?.(id) ? { hasSled: true } : {}),
+            ...(deps.levelHasStars?.(id) ? { hasStars: true } : {}),
           };
         }),
       );

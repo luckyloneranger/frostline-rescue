@@ -185,6 +185,13 @@ const BASE: LevelData = {
   // Constant cold outside the warm zones, and an upgrade choice after each building.
   exposure: 1.2,
   upgrades: true,
+  // Wolves to catch with the rope, gusts in the finale, and the time for the third star.
+  wolves: [
+    { id: 'wolf-pass', x: 9.5, y: 14.5, requires: ['pad-workshop-1'] },
+    { id: 'wolf-station', x: 10.5, y: 8.5, requires: ['pad-signal-tower'] },
+  ],
+  gusts: true,
+  parSec: 360,
 };
 
 export const LEVEL_3: LevelData = {

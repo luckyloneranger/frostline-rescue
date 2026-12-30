@@ -15,6 +15,7 @@ import { portableHeaterAvailable, portableHeaterConfig, portableHeaterEntry, por
 import { sledAvailable, sledCapacityBonus, sledConfig, sledPosition } from './sled';
 import type { GameState } from './state';
 import { freezeView, playerExposed, warmHoldSec } from './exposure';
+import { wolvesView } from './wolves';
 import { upgradedBalance } from './upgrades';
 import { workerWork } from './worker-jobs';
 
@@ -212,7 +213,7 @@ export function buildSnapshot(
     events: events.map((e) => ({ ...e })),
   };
   // Additive Level 3 fields are attached only when the level uses them, so other snapshots are unchanged.
-  const extra: { heaters?: SimSnapshot['heaters']; visibilityFactor?: number; sled?: SimSnapshot['sled']; rope?: SimSnapshot['rope']; portableHeaters?: SimSnapshot['portableHeaters']; hazards?: SimSnapshot['hazards']; cold?: SimSnapshot['cold']; upgrades?: SimSnapshot['upgrades'] } = {};
+  const extra: { heaters?: SimSnapshot['heaters']; visibilityFactor?: number; sled?: SimSnapshot['sled']; rope?: SimSnapshot['rope']; portableHeaters?: SimSnapshot['portableHeaters']; hazards?: SimSnapshot['hazards']; cold?: SimSnapshot['cold']; upgrades?: SimSnapshot['upgrades']; wolves?: SimSnapshot['wolves'] } = {};
   if (level.heaters && level.heaters.length > 0) {
     const lvl1 = balance.furnace.levels[1];
     extra.heaters = level.heaters.map((h) => ({
@@ -271,6 +272,8 @@ export function buildSnapshot(
   if (hz) extra.hazards = hz;
   const cold = playerExposed(state, level, balance);
   if (cold) extra.cold = cold;
+  const wolves = wolvesView(state, level);
+  if (wolves) extra.wolves = wolves;
   if (level.upgrades) {
     const offer = state.upgrades?.offer ?? [];
     extra.upgrades = { owned: [...(state.upgrades?.owned ?? [])], offer: offer.length > 0 ? [...offer] : null };

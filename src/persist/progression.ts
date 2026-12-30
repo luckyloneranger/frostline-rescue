@@ -115,6 +115,8 @@ export function recordCompletion(profile: ProfileData, levelId: string, ticks: n
     completions: r.completions + 1,
     bestTicks: t === null ? r.bestTicks : r.bestTicks === null ? t : Math.min(r.bestTicks, t),
     ...(summary ? { lastSummary: summary, bestSummary: betterSummary(r.bestSummary, summary) } : {}),
+    // Stars add up over runs, so one replay can go for speed and another for saving everyone.
+    ...(summary?.stars !== undefined ? { stars: (r.stars ?? 0) | summary.stars } : {}),
   }));
 }
 

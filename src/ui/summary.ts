@@ -4,6 +4,7 @@
 // No DOM, no clock. Every user-facing string goes through src/content/product-strings.ts.
 import type { LevelData, SimSnapshot } from '../contracts';
 import { pt } from '../content/product-strings';
+import { starBits } from './stars';
 import type { LevelRecord, LevelSummaryStats } from '../persist';
 import { t } from './strings';
 
@@ -38,6 +39,7 @@ export function summaryStats(snap: SimSnapshot, level: LevelData | null, collaps
   const optional = optionalCacheIds(level);
   const rescued = snap.survivors.filter((s) => s.status === 'resting' || s.status === 'worker').length;
   const fuel = snap.camp.maxFuel > 0 ? Math.min(1, Math.max(0, snap.camp.fuel / snap.camp.maxFuel)) : 0;
+  const stars = starBits(snap, level);
   return {
     ticks: Math.max(0, Math.floor(snap.tick)),
     survivorsRescued: rescued,
@@ -47,6 +49,7 @@ export function summaryStats(snap: SimSnapshot, level: LevelData | null, collaps
     endFuelFraction: Math.round(fuel * 1000) / 1000,
     collapses: Math.max(0, Math.floor(collapses)),
     ...(snap.sled?.attached === true ? { sledUsed: true } : {}),
+    ...(stars !== undefined ? { stars } : {}),
   };
 }
 

@@ -164,6 +164,13 @@ export const LEVEL_4: LevelData = {
   // Constant cold outside the warm zones, and an upgrade choice after each building.
   exposure: 1.25,
   upgrades: true,
+  // Wolves to catch with the rope, gusts in the finale, and the time for the third star.
+  wolves: [
+    { id: 'wolf-spit', x: 9.5, y: 5.5, requires: ['pad-shelter-1'] },
+    { id: 'wolf-shore', x: 12.5, y: 12.5, requires: ['pad-furnace-1'] },
+  ],
+  gusts: true,
+  parSec: 300,
   portableHeaters: [{ id: 'heater-coast', x: 10.5, y: 21.5, requires: ['pad-furnace-2'], fuel: 4 }],
   fragileIce: [
     { id: 'ice-w-north', x: 4, y: 8 },

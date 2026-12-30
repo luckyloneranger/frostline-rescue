@@ -1,0 +1,123 @@
+// Wolves (levels with `LevelData.wolves`). A wolf stalks a player who strays from the fire, crouches,
+// then leaps in a straight line. A leap that misses leaves it dizzy, and a rope loop closed round it
+// ties it up for good, which earns an upgrade. Wolves never enter warmth. Deterministic: no clock, no RNG.
+import type { LevelData, WolfSnapshot } from '../contracts';
+import type { SimSystem, SystemContext } from './context';
+import { inWarmth } from './exposure';
+import { requirementMet } from './snapshot';
+import type { GameState, WolfState } from './state';
+
+/** How near a leaping wolf must pass to bite (tiles). */
+const BITE_REACH = 0.6;
+/** It crouches to leap from this far away (tiles). */
+const LEAP_FROM = 2.6;
+/** A wolf that cannot find its way home settles where it is after this long (seconds). */
+const GIVE_UP_SEC = 8;
+
+const awake = (state: GameState, level: LevelData, id: string): boolean =>
+  (level.wolves?.find((d) => d.id === id)?.requires ?? []).every((r) => requirementMet(state, r));
+
+function set(w: WolfState, mode: WolfState['mode']): void {
+  w.mode = mode;
+  w.ticks = 0;
+}
+
+/** One step along (dx, dy), sliding along obstacles. Returns false when it could not move at all. */
+function move(state: GameState, ctx: SystemContext, w: WolfState, dx: number, dy: number, dist: number): boolean {
+  const free = (x: number, y: number): boolean =>
+    ctx.level.collision[Math.floor(y)]?.[Math.floor(x)] === '.' && !inWarmth(state, ctx.level, ctx.balance, { x, y });
+  const nx = w.x + dx * dist;
+  const ny = w.y + dy * dist;
+  if (free(nx, ny)) {
+    w.x = nx;
+    w.y = ny;
+  } else if (Math.abs(dx) > 0.2 && free(nx, w.y)) w.x = nx;
+  else if (Math.abs(dy) > 0.2 && free(w.x, ny)) w.y = ny;
+  else return false;
+  return true;
+}
+
+export const stepWolves: SimSystem = (state, ctx) => {
+  const t = ctx.balance.wolves;
+  if (!state.wolves || !t) return;
+  const p = state.player;
+  const prey = !p.collapsed && !inWarmth(state, ctx.level, ctx.balance, p.pos);
+  for (const w of state.wolves) {
+    if (w.mode === 'caught' || !awake(state, ctx.level, w.id)) continue;
+    w.ticks += 1;
+    const sec = w.ticks * ctx.dt;
+    const dx = p.pos.x - w.x;
+    const dy = p.pos.y - w.y;
+    const d = Math.hypot(dx, dy);
+    if (d > 1e-6 && w.mode !== 'leap' && w.mode !== 'home' && w.mode !== 'dizzy') w.face = { x: dx / d, y: dy / d };
+    switch (w.mode) {
+      case 'rest':
+        if (prey && sec >= t.restSec && d < t.sightRadius) {
+          set(w, 'stalk');
+          ctx.emit({ type: 'WolfStalks', wolfId: w.id });
+        }
+        break;
+      case 'stalk':
+        if (!prey || d > t.sightRadius * 1.6) set(w, 'home');
+        else if (d <= LEAP_FROM) set(w, 'crouch');
+        else if (!move(state, ctx, w, dx / d, dy / d, t.stalkSpeed * ctx.dt) && sec > GIVE_UP_SEC) set(w, 'home');
+        break;
+      case 'crouch':
+        // Watches the player until halfway, then the direction is fixed, so stepping aside works.
+        if (sec <= t.crouchSec / 2) w.dir = { ...w.face };
+        if (sec >= t.crouchSec) set(w, 'leap');
+        break;
+      case 'leap': {
+        const dir = w.dir ?? w.face;
+        w.face = { ...dir };
+        const moved = move(state, ctx, w, dir.x, dir.y, t.leapSpeed * ctx.dt);
+        if (prey && Math.hypot(p.pos.x - w.x, p.pos.y - w.y) <= BITE_REACH) {
+          p.condition = Math.max(0, p.condition - t.biteLoss);
+          delete w.dir;
+          set(w, 'home');
+          ctx.emit({ type: 'WolfBit', wolfId: w.id });
+        } else if (!moved || sec * t.leapSpeed >= t.leapTiles) {
+          delete w.dir;
+          set(w, 'dizzy');
+          ctx.emit({ type: 'WolfDizzy', wolfId: w.id });
+        }
+        break;
+      }
+      case 'dizzy':
+        if (sec >= t.dizzySec) set(w, prey ? 'stalk' : 'home');
+        break;
+      case 'home': {
+        const def = ctx.level.wolves?.find((q) => q.id === w.id);
+        const hx = (def?.x ?? w.x) - w.x;
+        const hy = (def?.y ?? w.y) - w.y;
+        const far = Math.hypot(hx, hy);
+        if (far < 0.3 || sec > GIVE_UP_SEC) {
+          set(w, 'rest');
+          break;
+        }
+        w.face = { x: hx / far, y: hy / far };
+        move(state, ctx, w, hx / far, hy / far, t.stalkSpeed * 1.6 * ctx.dt);
+        break;
+      }
+    }
+  }
+};
+
+/** Every wolf inside a closed rope loop is tied up. Returns how many. */
+export function catchWolves(state: GameState, ctx: SystemContext, inside: (x: number, y: number) => boolean): number {
+  let n = 0;
+  for (const w of state.wolves ?? []) {
+    if (w.mode === 'caught' || !awake(state, ctx.level, w.id) || !inside(w.x, w.y)) continue;
+    set(w, 'caught');
+    delete w.dir;
+    n += 1;
+    ctx.emit({ type: 'WolfCaught', wolfId: w.id });
+  }
+  return n;
+}
+
+export function wolvesView(state: GameState, level: LevelData): readonly WolfSnapshot[] | undefined {
+  return state.wolves
+    ?.filter((w) => awake(state, level, w.id))
+    .map((w) => ({ id: w.id, position: { x: w.x, y: w.y }, facing: { ...w.face }, mode: w.mode }));
+}

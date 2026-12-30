@@ -94,6 +94,8 @@ export type OverlayView =
       /** P1: the run's persisted summary and the rows the completion screen shows. */
       readonly summary: LevelSummaryStats;
       readonly rows: readonly SummaryRow[];
+      /** Additive (star goals): the level's time goal in seconds; absent on levels without stars. */
+      readonly parSec?: number;
     }
   | { readonly kind: 'paused'; readonly title: string; readonly buttons: readonly ButtonView[] };
 
@@ -276,6 +278,10 @@ function inTimeRow(snap: SimSnapshot): SummaryRow[] {
 export function noticeFor(snap: SimSnapshot): string | null {
   for (const e of snap.events) {
     if (e.type === 'PlayerCarriedHome') return pt(Object.keys(e.dropped).length > 0 ? 'cold.carriedHomeLoad' : 'cold.carriedHome');
+    if (e.type === 'WolfBit') return pt('wolf.bit');
+    if (e.type === 'WolfCaught') return pt('wolf.caught');
+    if (e.type === 'WolfStalks') return pt('wolf.stalks');
+    if (e.type === 'GustHit') return pt(e.entityId ? 'gust.coal' : 'gust.fire');
     if (e.type === 'PlayerChilled') return pt('cold.danger');
     if (e.type === 'SurvivorFroze') return pt('cold.froze');
     if (e.type === 'CoalDugUp') return pt('cold.coalDug');
@@ -305,6 +311,7 @@ export function overlayView(snap: SimSnapshot, history: HudHistory, level: Level
       buttons: [{ id: 'replay', label: t('btn.replay'), enabled: true, action: { type: 'RESTART_LEVEL' } }],
       summary,
       rows: [...summaryRows(summary), ...inTimeRow(snap)],
+      ...(level?.parSec ? { parSec: level.parSec } : {}),
     };
   }
   if (snap.phase !== 'paused' && snap.upgrades?.offer) {

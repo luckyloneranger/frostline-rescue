@@ -203,6 +203,13 @@ export const LEVEL_2: LevelData = {
   // Constant cold outside the warm zones, and an upgrade choice after each building.
   exposure: 1.1,
   upgrades: true,
+  // Wolves to catch with the rope, gusts in the finale, and the time for the third star.
+  wolves: [
+    { id: 'wolf-ridge', x: 6.5, y: 6.5, requires: ['pad-workshop-1'] },
+    { id: 'wolf-bank', x: 13.5, y: 5.5, requires: ['pad-bridge'] },
+  ],
+  gusts: true,
+  parSec: 390,
   // P1 optional sled (P1-6): parked in the cleared hollow west of the workshop, usable once
   // Workshop 1 is built. Off every mandatory path: no objective, pad or survivor depends on it,
   // and the scripted completion never touches it (tests/unit/product/sled.test.ts).

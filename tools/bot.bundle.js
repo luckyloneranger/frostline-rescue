@@ -143,7 +143,13 @@
     rngSeed: 20261229,
     // Constant cold outside the warm zones, and an upgrade choice after each building.
     exposure: 1,
-    upgrades: true
+    upgrades: true,
+    // Wolves to catch with the rope, gusts in the finale, and the time for the third star.
+    wolves: [
+      { id: "wolf-lake", x: 11.5, y: 6.5, requires: ["obj-rescue"] }
+    ],
+    gusts: true,
+    parSec: 240
   };
 
   // tests/integration/cold-sense.ts
@@ -160,7 +166,10 @@
       return this.warming;
     }
   };
-  var looseSupply = (snap) => snap.weather.stage === "blizzard" || snap.player.carried >= snap.player.capacity ? void 0 : snap.resources.find((r) => r.remaining > 0 && /^(drop|dug)-/.test(r.id));
+  var looseSupply = (snap) => snap.player.carried >= snap.player.capacity ? void 0 : snap.weather.stage === "blizzard" ? (
+    // In the storm: run for the coal a gust threw out, one sack at a time, and bring it home.
+    snap.player.carried > 0 || snap.player.condition < 60 ? void 0 : snap.resources.find((r) => r.remaining > 0 && r.id.startsWith("storm-"))
+  ) : snap.resources.find((r) => r.remaining > 0 && /^(drop|dug)-/.test(r.id));
 
   // tests/integration/autoplay.ts
   var WIN_PLAN = [
@@ -244,7 +253,7 @@
       if (snap.phase === "failed" || snap.phase === "won") return [];
       if (snap.upgrades?.offer) return [{ type: "CHOOSE_UPGRADE", upgrade: pickUpgrade(snap.upgrades.offer) }];
       if (this.cold.needsFire(snap)) return [this.goto(snap, { x: this.level.camp.x, y: this.level.camp.y + 0.8 }, 0.4)[0]];
-      const loose = looseSupply(snap);
+      const loose = this.sabotage && snap.phase === "blizzard" ? void 0 : looseSupply(snap);
       if (loose) return [this.goto(snap, loose.position, 0.3)[0]];
       const camp = this.level.camp;
       const inner = snap.camp.innerRadius;

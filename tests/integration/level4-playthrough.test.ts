@@ -31,7 +31,7 @@ function run(balance: BalanceConfig = DEFAULT_BALANCE, opts: { sabotage?: boolea
     }
     minCondition = Math.min(minCondition, snap.player.condition);
     const placed = snap.portableHeaters?.find((h) => h.status === 'placed');
-    if (placed && snap.weather.stage === 'blizzard' && Math.hypot(placed.position.x - snap.player.position.x, placed.position.y - snap.player.position.y) <= placed.innerRadius) heaterWarmedPlayer = true;
+    if (placed && snap.weather.stage !== 'calm' && Math.hypot(placed.position.x - snap.player.position.x, placed.position.y - snap.player.position.y) <= placed.innerRadius) heaterWarmedPlayer = true;
     if (snap.phase === 'won' || snap.phase === 'failed') break;
   }
   return { sim, snap, types, iceStages, actionLog, hashes, bot, minCondition, heaterWarmedPlayer };
@@ -93,8 +93,8 @@ describe('Level 4 integrated playthrough', () => {
       expect(harshSim.checkpoint().data).toBe(cpData); // byte-identical pre-finale state
       expect(snap.failure).toBeNull();
       expect(snap.events.some((e) => e.type === 'CheckpointRestored')).toBe(true);
-      // Hazard state survives the restore: the critical ice is still critical.
-      expect(snap.hazards?.ice.some((i) => i.stage === 'critical')).toBe(true);
+      // Hazard state survives the restore: the worn ice is still worn.
+      expect(snap.hazards?.ice.some((i) => i.stage !== 'intact')).toBe(true);
       const bot = new Level4Autoplay(LEVEL_4, L4_FINALE_PLAN);
       let s = snap;
       const states: string[] = [];

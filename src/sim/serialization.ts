@@ -1,6 +1,6 @@
 // Canonical serializer shared by checkpoints, saves and replay fixtures (spec 11.5).
 // Output is byte-stable: object keys are sorted, Uint8Array snow becomes a digit string.
-import { STATE_SCHEMA_VERSION, UPGRADE_IDS } from '../contracts';
+import { STATE_SCHEMA_VERSION, UPGRADE_IDS, WOLF_MODES } from '../contracts';
 import type { GameState } from './state';
 
 function canonical(value: unknown): unknown {
@@ -80,6 +80,12 @@ function validateP2Fields(s: Record<string, unknown>): void {
   }
   const p = s.player;
   if (isRec(p) && p.blackoutTicks !== undefined && !isIdx(p.blackoutTicks)) bad('blackoutTicks');
+  if (s.wolves !== undefined) {
+    const vec = (v: unknown): boolean => isRec(v) && isNum(v.x) && isNum(v.y);
+    const ok = (w: unknown): boolean =>
+      isRec(w) && typeof w.id === 'string' && isNum(w.x) && isNum(w.y) && vec(w.face) && isIdx(w.ticks) && WOLF_MODES.includes(w.mode as never) && (w.dir === undefined || vec(w.dir));
+    if (!Array.isArray(s.wolves) || !s.wolves.every(ok)) bad('wolves');
+  }
   if (s.portableHeaters !== undefined) {
     if (!Array.isArray(s.portableHeaters)) bad('portableHeaters');
     for (const h of s.portableHeaters as unknown[]) {

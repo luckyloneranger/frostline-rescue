@@ -15,6 +15,7 @@ import { Bridge, heaterModel, sledMesh } from './gear';
 import { Ground, type Warmth } from './ground';
 import { Hazards } from './hazards';
 import { box, clamp01, ease, hash, Kit, KIT_MATERIAL, popOut } from './kit';
+import { Wolf } from './wolf';
 import { Labels } from './labels';
 import { QualityPicker, StepBlend } from './motion';
 import { BEACON_HEIGHT, boat, boulder, building, campfire, coalBin, debris, driftwoodGeometry, lanternString, pineGeometry, ropePost, signpost, snowman, STACK_STEP, supplyGeometry, tent, wreck } from './props';
@@ -107,6 +108,7 @@ export class World3D {
   private deco: THREE.Object3D | null = null;
   private decoKey: string | null = null;
   private readonly folk = new Map<string, { fig: Figure; ice: THREE.Mesh | null }>();
+  private readonly wolves = new Map<string, Wolf>();
   private readonly coalBin = new THREE.Group();
   private readonly coalLumps: THREE.Mesh[] = [];
   private meals = 0;
@@ -138,6 +140,8 @@ export class World3D {
   private winT = 0;
   private emit = 0;
   private fireLevel = 0;
+  /** 1 when a gust hits, fading out: the fire gutters and the snow blows harder. */
+  private gust = 0;
   private readonly quality: QualityPicker;
   private readonly baseRatio: number;
   private readonly resize: ResizeObserver;
@@ -336,6 +340,26 @@ export class World3D {
         case 'CoalDugUp':
           if (particles) this.puffs.burst(e.x, 0.3, e.y, { count: 16, color: 0x3a3f47, speed: 2.2, up: 3.4, size: 0.1, life: 0.7, spread: 0.3 });
           break;
+        case 'WolfBit':
+          this.shake = Math.max(this.shake, 0.3);
+          if (particles) this.puffs.burst(s.player.position.x, 0.6, s.player.position.y, { count: 12, color: 0xffffff, speed: 2.6, up: 3, size: 0.12, life: 0.6, spread: 0.3 });
+          break;
+        case 'WolfDizzy':
+        case 'WolfCaught': {
+          const w = s.wolves?.find((q) => q.id === e.wolfId);
+          if (!w) break;
+          if (particles) this.puffs.burst(w.position.x, 0.2, w.position.y, { count: 16, color: 0xffffff, speed: 3, up: 2.6, size: 0.14, life: 0.7, spread: 0.4 });
+          if (e.type === 'WolfCaught') this.confetti(w.position.x, 1.2, w.position.y, 18);
+          break;
+        }
+        case 'GustHit':
+          this.shake = Math.max(this.shake, 0.32);
+          this.gust = 1;
+          if (particles) {
+            this.puffs.burst(s.camp.position.x, 1.4, s.camp.position.y, { count: 22, color: 0xe9f2fb, speed: 6, up: 1.6, size: 0.14, life: 0.8, spread: 1.2 });
+            if (e.entityId) this.puffs.burst(e.x, 0.3, e.y, { count: 20, color: 0xffffff, speed: 3, up: 3.8, size: 0.14, life: 0.8, spread: 0.4 });
+          }
+          break;
         case 'UpgradeChosen':
           this.confetti(s.player.position.x, 1.2, s.player.position.y, 18);
           break;
@@ -370,6 +394,7 @@ export class World3D {
 
     this.updateHero(s, px, pz, adt, motion);
     this.updateFolk(s, alpha, adt, motion);
+    this.updateWolves(s, alpha, adt, motion);
     this.updateCamp(s, adt, motion);
     this.updateGear(s, px, pz, adt, motion);
     this.updateNodes(s, adt);
@@ -394,6 +419,7 @@ export class World3D {
     this.labels.destroy();
     this.hero.dispose();
     for (const f of this.folk.values()) f.fig.dispose();
+    for (const w of this.wolves.values()) w.dispose();
     this.iceGeo.dispose();
     this.iceMat.dispose();
     for (const r of this.folkRings.values()) r.dispose();
@@ -886,6 +912,19 @@ export class World3D {
     return s.objectives.find((o) => o.id === def.signalAfter)?.complete ?? true;
   }
 
+  private updateWolves(s: SimSnapshot, alpha: number, dt: number, motion: boolean): void {
+    for (const w of s.wolves ?? []) {
+      let v = this.wolves.get(w.id);
+      if (!v) {
+        this.wolves.set(w.id, (v = new Wolf()));
+        this.scene.add(v.root);
+      }
+      const was = this.steps.prev?.wolves?.find((q) => q.id === w.id);
+      v.update(w, this.steps.at(was?.position.x, w.position.x, alpha), this.steps.at(was?.position.y, w.position.y, alpha), dt, motion);
+    }
+    for (const [id, v] of this.wolves) v.root.visible = s.wolves?.some((w) => w.id === id) ?? false;
+  }
+
   // ------------------------------------------------------------------ camp
 
   private updateCamp(s: SimSnapshot, dt: number, motion: boolean): void {
@@ -900,7 +939,8 @@ export class World3D {
     // The flicker is applied to the eased level, never fed back into it: while the world holds still the
     // flicker is constant, and feeding it back would brighten the fire every frame until all is white.
     this.fireLevel = ease(this.fireLevel, heat * (c.buildings.furnace > 0 ? 30 : 13) * (1 + this.storm * 0.7), 5, dt);
-    this.fireLight.intensity = this.fireLevel * flick;
+    this.gust = Math.max(0, this.gust - dt * 0.7);
+    this.fireLight.intensity = this.fireLevel * flick * (1 - this.gust * 0.75);
     const fpad = c.pads.find((p) => p.building === 'furnace' && p.level === 1);
     const pitGone = c.buildings.furnace > 0 || fpad?.state === 'building';
     this.pit.visible = !pitGone;
@@ -1042,6 +1082,7 @@ export class World3D {
     };
     blob(x, z, 0.5);
     if (sl) blob(this.sled.position.x, this.sled.position.z, 0.75);
+    for (const w of this.wolves.values()) if (w.root.visible) blob(w.root.position.x, w.root.position.z, 0.6);
     for (const f of this.folk.values()) if (f.fig.root.visible && f.fig.root.position.y < 0.2) blob(f.fig.root.position.x, f.fig.root.position.z, 0.45);
     this.blobs.count = n;
     this.blobs.instanceMatrix.needsUpdate = true;
@@ -1140,7 +1181,7 @@ export class World3D {
     this.sky.intensity = 1.5 - k * 0.72;
     const cold = clamp01((45 - s.player.condition) / 45);
     (this.mood.firstElementChild as HTMLElement).style.opacity = this.opts.highContrast ? '0' : Math.max(k * 0.6, cold).toFixed(2);
-    this.flakes.update(dt, this.opts.reducedParticles ? 0 : (0.07 + k * 0.93) * Math.min(1, this.biome.weather.snowfallFactor), this.focus.x, this.focus.z, motion);
+    this.flakes.update(dt, this.opts.reducedParticles ? 0 : Math.min(1, 0.07 + k * 0.93 + this.gust * 0.5) * Math.min(1, this.biome.weather.snowfallFactor), this.focus.x, this.focus.z, motion);
   }
   private readonly tmp = new THREE.Color();
 
@@ -1252,6 +1293,21 @@ export class World3D {
       if (a.phase !== 'warning') continue;
       const at = this.screen(a.rect.x + a.rect.width / 2, 0.6, a.rect.y + a.rect.height / 2);
       if (at.ok) l.put(a.id, 'warn', `! ${Math.ceil(a.remainingSec)}`, at.x, at.y, { scale: this.opts.reducedMotion ? 1 : 1 + Math.sin(this.time * 9) * 0.08 });
+    }
+    for (const w of s.wolves ?? []) {
+      const says = w.mode === 'crouch' || w.mode === 'leap' ? '!' : w.mode === 'dizzy' ? pt('world.wolfDizzy') : '';
+      if (!says) continue;
+      const at = this.screen(w.position.x, 1.5, w.position.y);
+      const pulse = this.opts.reducedMotion ? 1 : 1 + Math.sin(this.time * 14) * 0.1;
+      if (at.ok) l.put(w.id, says === '!' ? 'warn' : 'pad', says, at.x, at.y, { scale: pulse, ...(says === '!' ? {} : { state: 'affordable' }) });
+    }
+    // Coal thrown out by the storm is pointed out even past the edge of the screen: every second counts.
+    if (s.weather.stage === 'blizzard') {
+      for (const r of s.resources) {
+        if (r.remaining <= 0 || !r.id.startsWith('storm-')) continue;
+        const at = this.screen(r.position.x, 0.9, r.position.y);
+        l.put(r.id, 'pad', '', at.x, at.y, { state: 'affordable', cost: { coal: r.remaining }, scale: this.opts.reducedMotion ? 1 : 1 + Math.sin(this.time * 8) * 0.06 });
+      }
     }
     for (const sv of s.survivors) {
       const calls = this.calling(s, sv) || sv.status === 'stranded' || sv.status === 'separated';

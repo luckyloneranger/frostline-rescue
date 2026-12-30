@@ -37,7 +37,7 @@ export function emberGlow(state: GameState, level: LevelData, balance: BalanceCo
 const waiting = (state: GameState, level: LevelData, s: SurvivorState): boolean =>
   s.status === 'stranded' || s.status === 'warming' || (s.status === 'hidden' && survivorSignalReady(state, level, s.id));
 
-function warmAt(state: GameState, level: LevelData, balance: BalanceConfig, p: { x: number; y: number }): boolean {
+export function inWarmth(state: GameState, level: LevelData, balance: BalanceConfig, p: { x: number; y: number }): boolean {
   if (Math.hypot(p.x - level.camp.x, p.y - level.camp.y) <= warmRadii(state, balance).outer || emberGlow(state, level, balance, p)) return true;
   return [...litHeaters(state, level, balance), ...activePortableHeaters(state, level, balance)].some((h) => Math.hypot(p.x - h.x, p.y - h.y) <= h.outer);
 }
@@ -50,7 +50,7 @@ export function warmHoldSec(balance: BalanceConfig, s: SurvivorState): number {
 /** People calling for help lose warmth until the player reaches them. */
 export function stepFreezing(state: GameState, ctx: SystemContext, cold: ExposureBalance): void {
   for (const s of state.survivors) {
-    if (s.status === 'warming' || s.froze || !waiting(state, ctx.level, s) || warmAt(state, ctx.level, ctx.balance, s.pos)) continue;
+    if (s.status === 'warming' || s.froze || !waiting(state, ctx.level, s) || inWarmth(state, ctx.level, ctx.balance, s.pos)) continue;
     s.condition = Math.max(0, s.condition - cold.strandedLossPerSec * ctx.dt);
     if (s.condition > 0) continue;
     s.froze = 'ice';
@@ -147,6 +147,6 @@ export function freezeView(state: GameState, level: LevelData, balance: BalanceC
 export function playerExposed(state: GameState, level: LevelData, balance: BalanceConfig): SimSnapshot['cold'] {
   const cold = exposureOf(level, balance);
   if (!cold) return undefined;
-  return { losing: !warmAt(state, level, balance, state.player.pos), danger: state.player.condition < cold.chilledBelow };
+  return { losing: !inWarmth(state, level, balance, state.player.pos), danger: state.player.condition < cold.chilledBelow };
 }
 

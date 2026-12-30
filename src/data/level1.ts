@@ -168,4 +168,10 @@ export const LEVEL_1: LevelData = {
   // Constant cold outside the warm zones, and an upgrade choice after each building.
   exposure: 1,
   upgrades: true,
+  // Wolves to catch with the rope, gusts in the finale, and the time for the third star.
+  wolves: [
+    { id: 'wolf-lake', x: 11.5, y: 6.5, requires: ['obj-rescue'] },
+  ],
+  gusts: true,
+  parSec: 240,
 };

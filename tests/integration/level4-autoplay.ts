@@ -131,7 +131,7 @@ export class Level4Autoplay {
     if (snap.phase === 'failed' || snap.phase === 'won') return [];
     if (snap.upgrades?.offer) return [{ type: 'CHOOSE_UPGRADE', upgrade: pickUpgrade(snap.upgrades.offer) }];
     if (this.cold.needsFire(snap)) return [this.goto(snap, { x: this.level.camp.x, y: this.level.camp.y + 0.8 }, 0.4)[0]];
-    const loose = looseSupply(snap);
+    const loose = this.sabotage && snap.phase === 'blizzard' ? undefined : looseSupply(snap);
     if (loose) return [this.goto(snap, loose.position, 0.3)[0]];
     const camp = this.level.camp;
     const step = this.plan[this.i];

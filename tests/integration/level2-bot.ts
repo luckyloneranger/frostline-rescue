@@ -101,7 +101,7 @@ export class Level2Bot {
     if (snap.phase === 'failed' || snap.phase === 'won') return [];
     if (snap.upgrades?.offer) return [{ type: 'CHOOSE_UPGRADE', upgrade: pickUpgrade(snap.upgrades.offer) }];
     if (this.cold.needsFire(snap)) return [this.goto(snap, { x: this.level.camp.x, y: this.level.camp.y + 0.8 }, 0.4)[0]];
-    const loose = looseSupply(snap);
+    const loose = this.sabotage && snap.phase === 'blizzard' ? undefined : looseSupply(snap);
     if (loose) return [this.goto(snap, loose.position, 0.3)[0]];
     this.open = new Set(
       this.level.pads.flatMap((d) => (snap.camp.pads.find((p) => p.id === d.id)?.state === 'built' ? (d.opensTiles ?? []).map((t) => `${t.x},${t.y}`) : [])),

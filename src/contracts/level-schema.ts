@@ -175,8 +175,19 @@ export interface LevelData {
   readonly exposure?: number;
   /** Additive (upgrade choice): finishing a building offers three upgrades. Absent means none. */
   readonly upgrades?: boolean;
+  /** Additive (wolves): dens. A wolf stirs once every pad or objective in `requires` is done. Needs `rope`. */
+  readonly wolves?: readonly WolfDef[];
+  /** Additive (active blizzard): gusts blow the furnace down and drop coal out in the snow. */
+  readonly gusts?: boolean;
+  /** Additive (star goals): finish within this many seconds for the time star. Absent means no stars. */
+  readonly parSec?: number;
   /** P2 additive (biomes): presentation biome id from `src/content/biomes.ts`. Render-only; absent means the default tundra. */
   readonly biome?: string;
+}
+
+export interface WolfDef extends Vec2 {
+  readonly id: string;
+  readonly requires: readonly string[];
 }
 
 export interface FurnaceLevelBalance {
@@ -242,6 +253,35 @@ export interface BalanceConfig {
   readonly hazards?: HazardBalance;
   /** Additive: required only by levels that define `exposure`. */
   readonly exposure?: ExposureBalance;
+  /** Additive: required only by levels that define `wolves`. */
+  readonly wolves?: WolfBalance;
+  /** Additive: required only by levels with `gusts`. */
+  readonly gusts?: GustBalance;
+}
+
+export interface WolfBalance {
+  /** It notices a player this near (tiles). */
+  readonly sightRadius: number;
+  readonly stalkSpeed: number;
+  /** Warning time before the leap. */
+  readonly crouchSec: number;
+  readonly leapSpeed: number;
+  readonly leapTiles: number;
+  /** How long a missed leap leaves it helpless. */
+  readonly dizzySec: number;
+  /** Quiet time in its den after a bite or a chase. */
+  readonly restSec: number;
+  /** Warmth the player loses to a bite. */
+  readonly biteLoss: number;
+}
+
+export interface GustBalance {
+  readonly firstSec: number;
+  readonly everySec: number;
+  /** No gust this close to the end of the storm. */
+  readonly quietEndSec: number;
+  /** Share of a full furnace each gust takes. */
+  readonly fuelLoss: number;
 }
 
 /** Additive: the constant cold, used by levels that define `exposure`. */

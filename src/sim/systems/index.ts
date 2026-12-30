@@ -2,7 +2,9 @@
 // Only the integrator changes this ordering.
 import type { SimSystem } from '../context';
 import { stepDepositsAndBuild, stepObjectives, stepWorkerJobs, stepWorkerNavigation } from './base-flow';
+import { stepGusts } from '../gusts';
 import { stepRope } from '../rope';
+import { stepWolves } from '../wolves';
 import { stepCondition, stepFollowers, stepFurnace, stepWeather } from './survival';
 import { stepMovement, stepPickups, stepReveal, stepSnowClearing } from './terrain-resources';
 
@@ -16,8 +18,10 @@ export const SYSTEM_ORDER: readonly { readonly name: string; readonly run: SimSy
   { name: 'workerNavigation', run: stepWorkerNavigation },
   { name: 'depositsAndBuild', run: stepDepositsAndBuild },
   { name: 'workerJobs', run: stepWorkerJobs },
+  { name: 'wolves', run: stepWolves },
   { name: 'furnace', run: stepFurnace },
   { name: 'weather', run: stepWeather },
+  { name: 'gusts', run: stepGusts },
   { name: 'condition', run: stepCondition },
   { name: 'objectives', run: stepObjectives },
 ];

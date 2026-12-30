@@ -27,6 +27,9 @@ export const missingCoal = (snap: SimSnapshot, padId: string): SimSnapshot['reso
 
 /** Supplies that turned up during play: a load dropped in a blackout, or coal the crew dug up. */
 export const looseSupply = (snap: SimSnapshot): SimSnapshot['resources'][number] | undefined =>
-  snap.weather.stage === 'blizzard' || snap.player.carried >= snap.player.capacity
+  snap.player.carried >= snap.player.capacity
     ? undefined
-    : snap.resources.find((r) => r.remaining > 0 && /^(drop|dug)-/.test(r.id));
+    : snap.weather.stage === 'blizzard'
+      ? // In the storm: run for the coal a gust threw out, one sack at a time, and bring it home.
+        snap.player.carried > 0 || snap.player.condition < 60 ? undefined : snap.resources.find((r) => r.remaining > 0 && r.id.startsWith('storm-'))
+      : snap.resources.find((r) => r.remaining > 0 && /^(drop|dug)-/.test(r.id));

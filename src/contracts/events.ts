@@ -41,6 +41,13 @@ export type DomainEvent = EventBase &
     | { readonly type: 'SurvivorFroze'; readonly survivorId: string }
     /** Additive (body heat): coal ran short of what the level still needs, so the crew dug some up by the camp. */
     | { readonly type: 'CoalDugUp'; readonly entityId: string; readonly x: number; readonly y: number; readonly amount: number }
+    /** Additive (wolves). */
+    | { readonly type: 'WolfStalks'; readonly wolfId: string }
+    | { readonly type: 'WolfBit'; readonly wolfId: string }
+    | { readonly type: 'WolfDizzy'; readonly wolfId: string }
+    | { readonly type: 'WolfCaught'; readonly wolfId: string }
+    /** Additive (active blizzard): a gust blew the fire down; `entityId` is the coal that landed at (x, y), if any. */
+    | { readonly type: 'GustHit'; readonly entityId: string | null; readonly x: number; readonly y: number }
     /** Additive (upgrade choice). */
     | { readonly type: 'UpgradeOffered'; readonly options: readonly UpgradeId[] }
     | { readonly type: 'UpgradeChosen'; readonly upgrade: UpgradeId }

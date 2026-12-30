@@ -1,6 +1,7 @@
 // OWNER: hud-ui-leveldata
 // DOM HUD overlay (spec 7.2, 7.4, 7.5, 5.12; docs/visual-direction.md, Mockup A).
 // Reads ONLY SimSnapshot via the pure HudModel; user choices go out as typed GameActions.
+import { starViews } from './stars';
 import type { GameAction, LevelData, SimSnapshot, UpgradeId } from '../contracts';
 import { HudTracker, noticeFor, type ButtonView, type HudModel } from './hud-model';
 import { computeLayout, PALETTE, RESOURCE_COLORS, RESOURCE_GLYPHS, rectToCss, type Rect } from './layout';
@@ -35,6 +36,8 @@ export interface HudOptions {
   readonly conditionMax?: number;
   /** Tutorial prompts show only while this returns true (spec 7.3; default true). */
   readonly tutorialsEnabled?: () => boolean;
+  /** Star goals reached in earlier runs of this level, as bits. */
+  readonly starsBefore?: () => number;
   /** Extra buttons for the completion and pause dialogs (shell navigation). */
   readonly extraButtons?: (kind: 'won' | 'paused') => readonly ExtraButton[];
   /** When true the default Replay button of the completion dialog is replaced by the extra buttons. */
@@ -89,6 +92,14 @@ const CSS = `
 .fr-up-note{font-size:calc(14px*var(--fr-ts,1));font-weight:700;color:#4a6178;align-self:start;grid-column:2}
 .fr-up-key{grid-row:1/3;grid-column:3;width:26px;height:26px;border-radius:8px;background:#E8EEF5;display:grid;place-items:center;font-size:14px;font-weight:900;color:#4a6178}
 @media (pointer:coarse){.fr-up-key{display:none}}
+.fr-stars{display:flex;flex-direction:column;gap:6px;text-align:left}
+.fr-star{display:flex;align-items:center;gap:10px;font-size:calc(15px*var(--fr-ts,1));font-weight:800}
+.fr-star i{font-style:normal;font-size:30px;line-height:1;color:#5b7189}
+.fr-star[data-on=true] i{color:#FFC93C;animation:fr-star .5s cubic-bezier(.3,1.8,.5,1) backwards}
+.fr-star:nth-child(2) i{animation-delay:.18s}.fr-star:nth-child(3) i{animation-delay:.36s}
+.fr-star[data-on=before] i{color:#c79a2a}
+.fr-star:not([data-on=true]) span{opacity:.75}
+@keyframes fr-star{from{transform:scale(0) rotate(-90deg)}}
 .fr-overlay[data-kind=upgrade]{background:rgba(14,27,38,.55)}
 @keyframes fr-card{from{transform:translateY(26px) scale(.94);opacity:0}}
 .fr-btn{pointer-events:auto;min-width:44px;min-height:44px;border:0;border-radius:14px;font:800 14px Nunito,system-ui,sans-serif;background:${PALETTE.warmStrong};color:#1D3142;cursor:pointer}
@@ -126,7 +137,7 @@ const CSS = `
 .fr-high-contrast .fr-panel,.fr-high-contrast .fr-dialog{background:#000;border:2px solid #fff}
 .fr-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 @keyframes fr-pulse{from{transform:scale(1)}to{transform:scale(1.04)}}
-@media (prefers-reduced-motion: reduce){.fr-capacity[data-state=full],.fr-cond[data-bar=true][data-low=true],.fr-upgrade{animation:none}}
+@media (prefers-reduced-motion: reduce){.fr-capacity[data-state=full],.fr-cond[data-bar=true][data-low=true],.fr-upgrade,.fr-star i{animation:none!important}}
 `;
 
 function place(el: HTMLElement, r: Rect): void {
@@ -322,6 +333,20 @@ export function createHud(root: HTMLElement, options: HudOptions = {}): Hud {
       hint.textContent = o.hint;
     } else if (o.kind === 'won') {
       // P1 summary (spec 7.5): rescued, time, optional caches, camp condition, highlight.
+      if (o.parSec && o.summary.stars !== undefined) {
+        const list = el('div', 'fr-stars', dialog);
+        list.setAttribute('data-testid', 'hud-stars');
+        for (const s of starViews(o.summary.stars, options.starsBefore?.() ?? 0, o.parSec)) {
+          const row = el('div', 'fr-star', list);
+          row.setAttribute('data-on', s.earned ? 'true' : s.before ? 'before' : 'false');
+          row.setAttribute('data-testid', `hud-star-${s.id}`);
+          const icon = el('i', '', row);
+          icon.textContent = s.earned || s.before ? '\u2605' : '\u2606';
+          icon.setAttribute('aria-label', pt(s.earned || s.before ? 'stars.done' : 'stars.open'));
+          icon.setAttribute('role', 'img');
+          el('span', '', row).textContent = s.label;
+        }
+      }
       const dl = el('dl', 'fr-summary', dialog);
       dl.setAttribute('data-testid', 'hud-summary');
       for (const r of o.rows) {

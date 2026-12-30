@@ -321,6 +321,18 @@ export function soundsForSnapshot(snap: SimSnapshot): SoundName[] {
       case 'SurvivorFroze':
         add('survivor-lost');
         break;
+      case 'WolfStalks':
+        add('avalanche-warning');
+        break;
+      case 'WolfBit':
+        add('collapse');
+        break;
+      case 'WolfCaught':
+        add('rescue');
+        break;
+      case 'GustHit':
+        add('avalanche-fall');
+        break;
       case 'UpgradeChosen':
         add('upgrade');
         break;

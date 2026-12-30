@@ -11,6 +11,7 @@ import type {
   UpgradeId,
   Vec2,
   WeatherStage,
+  WolfMode,
   WorkerRole,
 } from './common';
 import type { DomainEvent } from './events';
@@ -144,6 +145,14 @@ export interface HazardsSnapshot {
   readonly avalanches: readonly AvalancheSnapshot[];
 }
 
+/** Additive (wolves): one wolf that is awake. */
+export interface WolfSnapshot {
+  readonly id: string;
+  readonly position: Vec2;
+  readonly facing: Vec2;
+  readonly mode: WolfMode;
+}
+
 /** P1 additive (owner: product): sled view. Present only for levels that define a sled. */
 export interface SledSnapshot {
   readonly id: string;
@@ -218,6 +227,8 @@ export interface SimSnapshot {
   readonly cold?: { readonly losing: boolean; readonly danger: boolean };
   /** Additive (levels with `upgrades`): what is owned, and the choice waiting for the player (null when none). */
   readonly upgrades?: { readonly owned: readonly UpgradeId[]; readonly offer: readonly UpgradeId[] | null };
+  /** Additive: wolves that are awake; omitted for levels without wolves. */
+  readonly wolves?: readonly WolfSnapshot[];
 }
 
 /** Serialized checkpoint. `data` is the canonical serializer output; `hash` its FNV-1a hex. */

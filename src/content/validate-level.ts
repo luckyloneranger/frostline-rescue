@@ -37,7 +37,7 @@ const CLUES = new Set(['signpost', 'smoke', 'footprints', 'structure-edge', 'cam
 const EVENT_TYPES = new Set([
   'SnowDepthReduced', 'SnowRoped', 'TileRevealed', 'ResourceCollected', 'InventoryFull', 'ResourcesDeposited', 'SurvivorFound',
   'SurvivorWarmingStarted', 'SurvivorRescued', 'SurvivorSeparated', 'SurvivorCollapsed', 'SurvivorRecovered',
-  'PlayerCollapsed', 'PlayerChilled', 'PlayerCarriedHome', 'SurvivorFroze', 'CoalDugUp', 'UpgradeOffered', 'UpgradeChosen', 'BuildStarted', 'BuildingCompleted', 'ShovelUpgraded', 'WorkerAssigned', 'FuelAdded', 'FuelLow',
+  'PlayerCollapsed', 'PlayerChilled', 'PlayerCarriedHome', 'SurvivorFroze', 'CoalDugUp', 'UpgradeOffered', 'UpgradeChosen', 'WolfStalks', 'WolfBit', 'WolfDizzy', 'WolfCaught', 'GustHit', 'BuildStarted', 'BuildingCompleted', 'ShovelUpgraded', 'WorkerAssigned', 'FuelAdded', 'FuelLow',
   'FurnaceOut', 'ForecastStarted', 'BlizzardStarted', 'BlizzardEnded', 'SnowDrifted', 'CheckpointCreated',
   'CheckpointRestored', 'LevelRestarted', 'ObjectiveCompleted', 'TutorialPromptShown', 'TutorialPromptCompleted',
   'LevelFailed', 'LevelCompleted', 'Paused', 'Resumed', 'ActionRejected', 'SledAttached', 'PortableHeaterPicked',
@@ -103,6 +103,18 @@ export function resourceBudget(level: LevelData, reachable: Set<string>): { need
     if (reachable.has(`${t.x},${t.y}`)) supply[e.resource] += e.amount;
   }
   return { needed, supply };
+}
+
+/** Wolves need a rope to catch them with, and a den on ground the player can reach. */
+function validateWolves(level: LevelData, fail: (code: LevelIssueCode, message: string) => void, reachable: Set<string>): void {
+  if (!level.wolves || level.wolves.length === 0) return;
+  if (!level.rope) fail('schema', 'wolves need a rope to catch them with');
+  const known = new Set([...level.pads.map((p) => p.id), ...level.objectives.map((o) => o.id)]);
+  for (const w of level.wolves) {
+    const t = tileOf(w);
+    if (!reachable.has(`${t.x},${t.y}`)) fail('unreachable', `wolf ${w.id} is out of reach`);
+    for (const r of w.requires) if (!known.has(r)) fail('schema', `wolf ${w.id} requires unknown ${r}`);
+  }
 }
 
 function validateHazards(level: LevelData, fail: (code: LevelIssueCode, message: string) => void, inBounds: (p: P) => boolean): void {
@@ -248,6 +260,7 @@ export function validateLevel(level: LevelData, options: ValidateOptions = {}): 
   // P2 hazards (FR-17): ice sits on ground and is never required for mandatory routes; avalanche zones
   // stay clear of everything the level places, and the warning must leave time to walk out.
   validateHazards(level, fail, inBounds);
+  validateWolves(level, fail, reach);
 
   // Dependencies: pads, objectives, survivor signals, weather and completion references.
   const padIds = new Set(level.pads.map((p) => p.id));
