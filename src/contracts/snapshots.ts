@@ -27,6 +27,21 @@ export interface PlayerSnapshot {
   readonly shovelLevel: number;
 }
 
+/** Why an assigned (or unassigned) worker is not working right now. */
+export type WorkerIdleReason =
+  | 'noJob' | 'noFurnace' | 'noCoal' | 'furnaceFull' | 'noKitchen' | 'noFood'
+  | 'needsSupplies' | 'siteTooFar' | 'nothingToBuild' | 'nothingNearby';
+
+export interface WorkerWork {
+  /** null while there is work to do. */
+  readonly idle: WorkerIdleReason | null;
+  readonly carrying: ResourceType | null;
+  /** What the worker faces while working. */
+  readonly focus: Vec2;
+  /** True once the worker has reached the place where this moment of the job happens. */
+  readonly atSpot: boolean;
+}
+
 export interface SurvivorSnapshot {
   readonly id: string;
   readonly position: Vec2;
@@ -35,6 +50,8 @@ export interface SurvivorSnapshot {
   readonly role: WorkerRole | null;
   /** 0..1 progress for warming / resting, else 0. */
   readonly progress: number;
+  /** Additive: only for status 'worker'. */
+  readonly work?: WorkerWork;
 }
 
 export interface ResourceSnapshot {

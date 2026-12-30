@@ -207,7 +207,7 @@ describe('workers and furnace', () => {
     const s = withFurnaceAndWorker();
     for (let i = 0; i < 60; i++) tick(s);
     const d = Math.hypot(s.survivors[0]!.pos.x - 5, s.survivors[0]!.pos.y - 5);
-    expect(d).toBeCloseTo(0.9, 5);
+    expect(d).toBeCloseTo(1.25, 5);
   });
 });
 

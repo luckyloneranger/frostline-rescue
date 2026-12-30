@@ -6,6 +6,8 @@ import { RESOURCE_TYPES } from '../contracts';
 import { biomeForLevel, DEFAULT_BIOME_ID, type BiomeDef } from '../content/biomes';
 import { createCueLedger } from '../game/cue-ledger';
 import type { RenderOptions } from '../render/game-scene';
+import { pt } from '../content/product-strings';
+import { COAL_PILE } from '../sim/worker-jobs';
 import { tk } from '../ui/strings';
 import { dotTexture, Flame, Footprints, Halo, haloTexture, Particles, ProgressRing, Rope, Snowfall } from './effects';
 import { Figure, HERO_OUTFIT, OUTFITS, SURVIVOR_OUTFITS, type Pose } from './figure';
@@ -15,7 +17,7 @@ import { Hazards } from './hazards';
 import { box, clamp01, ease, hash, Kit, KIT_MATERIAL, popOut } from './kit';
 import { Labels } from './labels';
 import { QualityPicker, StepBlend } from './motion';
-import { BEACON_HEIGHT, boat, boulder, building, campfire, debris, driftwoodGeometry, lanternString, pineGeometry, ropePost, signpost, snowman, STACK_STEP, supplyGeometry, tent, wreck } from './props';
+import { BEACON_HEIGHT, boat, boulder, building, campfire, coalBin, debris, driftwoodGeometry, lanternString, pineGeometry, ropePost, signpost, snowman, STACK_STEP, supplyGeometry, tent, wreck } from './props';
 import { Snowfield } from './snowfield';
 
 /** Camera turn. Input is rotated by the same angle, so "up" always walks away from the viewer. */
@@ -105,6 +107,10 @@ export class World3D {
   private deco: THREE.Object3D | null = null;
   private decoKey: string | null = null;
   private readonly folk = new Map<string, { fig: Figure; pop: number }>();
+  private readonly coalBin = new THREE.Group();
+  private readonly coalLumps: THREE.Mesh[] = [];
+  private meals = 0;
+  private workT = 0;
   private readonly folkRings = new Map<string, ProgressRing>();
   private readonly tents: Built[] = [];
   private readonly built = new Map<string, Built>();
@@ -311,6 +317,12 @@ export class World3D {
           break;
         }
         case 'FuelAdded':
+          // The stoker's load goes in through the furnace door.
+          for (const w of s.survivors) {
+            if (w.role !== 'stoker' || w.status !== 'worker' || e.amount !== 1) continue;
+            const f = this.folk.get(w.id);
+            if (f && f.fig.hands.children.length > 0) this.fly('coal', f.fig.hands.getWorldPosition(new THREE.Vector3()), () => new THREE.Vector3(this.level.camp.x + 0.2, 0.55, this.level.camp.y + 0.5), 0);
+          }
           if (particles) this.sparks.burst(this.level.camp.x, 1.2, this.level.camp.y + 0.6, { count: 14, color: 0xffb03a, speed: 1.4, up: 3.4, size: 0.05, life: 0.9, gravity: 2 });
           break;
         case 'BlizzardStarted':
@@ -488,6 +500,18 @@ export class World3D {
       mesh.position.set(e.x, 0, e.y);
       this.scene.add(mesh);
     }
+    this.coalBin.add(coalBin());
+    for (let i = 0; i < 8; i++) {
+      const lump = new THREE.Mesh(this.geo.coal, KIT_MATERIAL);
+      lump.castShadow = true;
+      lump.position.set(((i % 3) - 1) * 0.17, 0.13 + Math.floor(i / 3) * 0.12, ((i % 2) - 0.5) * 0.2);
+      lump.rotation.y = i * 1.3;
+      this.coalLumps.push(lump);
+      this.coalBin.add(lump);
+    }
+    this.coalBin.position.set(level.camp.x + COAL_PILE.x, 0, level.camp.y + COAL_PILE.y);
+    this.coalBin.rotation.y = -0.35;
+    this.scene.add(this.coalBin);
     for (const p of level.pads) {
       const k = new Kit();
       const c = 0.92;
@@ -522,6 +546,7 @@ export class World3D {
     for (const t of this.tents) this.drop(t.group);
     this.tents.length = 0;
     this.radius = s.camp.outerRadius;
+    this.meals = s.camp.meals;
     this.winT = 0;
     this.started = false;
     this.ledger.reset();
@@ -697,6 +722,17 @@ export class World3D {
   // ------------------------------------------------------------------ survivors
 
   private updateFolk(s: SimSnapshot, alpha: number, dt: number, motion: boolean): void {
+    this.workT += dt;
+    const spark = this.workT > 0.35 && !this.opts.reducedParticles;
+    if (spark) this.workT = 0;
+    this.coalBin.visible = s.camp.buildings.furnace > 0;
+    this.coalLumps.forEach((m, i) => (m.visible = i < (s.camp.storage.coal ?? 0)));
+    if (s.camp.meals > this.meals) {
+      const cook = s.survivors.find((v) => v.role === 'cook' && v.status === 'worker');
+      const at = cook?.work?.focus ?? s.camp.position;
+      this.gains.push({ x: at.x, y: 1.1, z: at.y, text: pt('workers.meal'), r: 'food', t: 0 });
+    }
+    this.meals = s.camp.meals;
     s.survivors.forEach((sv, i) => {
       const shown = sv.status !== 'hidden' || this.calling(s, sv);
       let f = this.folk.get(sv.id);
@@ -725,21 +761,34 @@ export class World3D {
       const buried = sv.status === 'hidden' ? 0.62 : 0;
       fig.root.position.set(x, ease(fig.root.position.y, buried, 8, dt), z);
       let pose: Pose = 'idle';
+      let working = false;
       const camp = this.level.camp;
       if (s.phase === 'won') pose = 'cheer';
       else if (sv.status === 'collapsed') pose = 'down';
       else if (sv.status === 'hidden' || sv.status === 'stranded' || sv.status === 'separated') pose = 'help';
       else if (speed > 0.35) pose = 'run';
-      else if (sv.status === 'worker' && sv.role) pose = 'work';
+      else if (sv.work && sv.role && !sv.work.idle && sv.work.atSpot) {
+        pose = sv.role === 'stoker' ? (sv.work.carrying ? 'idle' : 'dig') : sv.role === 'cook' ? 'stir' : sv.role === 'builder' ? 'work' : 'idle';
+        working = pose === 'stir' || pose === 'work';
+      } else if (sv.work?.idle && sv.work.idle !== 'noJob' && sv.work.idle !== 'furnaceFull') pose = 'idle';
       else if (sv.status === 'resting' || sv.status === 'worker' || sv.status === 'warming') pose = 'warm';
       fig.pose = pose;
       const cold = sv.status === 'hidden' || sv.status === 'stranded' ? 1 : sv.status === 'warming' ? 1 - sv.progress : sv.status === 'collapsed' ? 1 : 0;
       fig.frost = ease(fig.frost, cold, 6, dt);
       if (pose === 'run') fig.face(vx, vz, dt);
+      else if (sv.work && sv.role) fig.face(sv.work.focus.x - x, sv.work.focus.y - z + 0.01, dt, 9);
       else if (sv.status === 'resting' || sv.status === 'worker') fig.face(camp.x - x, camp.y - z + 0.01, dt, 7);
       else if (sv.status === 'warming' || sv.status === 'following') fig.face(s.player.position.x - x, s.player.position.y - z, dt, 7);
       else fig.face(Math.sin(VIEW_YAW), Math.cos(VIEW_YAW), dt, 7);
+      fig.setJob(sv.status === 'worker' ? sv.role : null);
+      this.setHeld(fig.hands, sv.role === 'stoker' ? (sv.work?.carrying ?? null) : null);
+      this.setHeld(fig.pack, sv.role === 'gatherer' ? (sv.work?.carrying ?? null) : null);
       fig.update(dt, speed, 0, motion);
+      if (working && spark && sv.work) {
+        const at = sv.work.focus;
+        if (pose === 'stir') this.smoke.burst(at.x, 0.6, at.y, { count: 1, color: 0xf2f6fb, speed: 0.15, up: 0.9, size: 0.09, life: 1.1, gravity: -0.2, drag: 0.6, grow: 0.14 });
+        else this.puffs.burst(x + (at.x - x) * 0.45, 0.5, z + (at.y - z) * 0.45, { count: 3, color: 0xf0c58a, speed: 1.3, up: 2, size: 0.045, life: 0.45, spread: 0.08 });
+      }
     });
     // One tent per person brought home, so the camp visibly grows.
     const home = s.survivors.filter((v) => v.status === 'resting' || v.status === 'worker').length;
@@ -758,6 +807,19 @@ export class World3D {
       t.t = Math.min(1, t.t + dt * 2);
       t.group.scale.setScalar(Math.max(0.01, popOut(t.t)) * 1.1);
     }
+  }
+
+  /** Show one unit in someone's arms or on their back. */
+  private setHeld(at: THREE.Group, r: ResourceType | null): void {
+    const now = (at.userData.held as ResourceType | undefined) ?? null;
+    if (now === r) return;
+    at.userData.held = r ?? undefined;
+    at.clear();
+    if (!r) return;
+    const mesh = new THREE.Mesh(this.geo[r], KIT_MATERIAL);
+    mesh.castShadow = true;
+    mesh.scale.setScalar(1.25);
+    at.add(mesh);
   }
 
   /** Free ground round the camp for tents: clear of pads, gear, the rope post and walls. */
@@ -1152,10 +1214,10 @@ export class World3D {
     }
     for (const sv of s.survivors) {
       const calls = this.calling(s, sv) || sv.status === 'stranded' || sv.status === 'separated';
-      const text = calls ? tk('world.helpShout') : sv.status === 'collapsed' ? tk('a11y.world.collapsed') : sv.status === 'worker' && sv.role ? tk(`a11y.world.role.${sv.role}`) : '';
+      const text = calls ? tk('world.helpShout') : sv.status === 'collapsed' ? tk('a11y.world.collapsed') : this.jobLabel(sv);
       if (!text) continue;
-      const at = this.screen(sv.position.x, calls ? 2.1 : 1.5, sv.position.y);
-      if (at.ok) l.put(sv.id, calls ? 'help' : 'role', text, at.x, at.y, { scale: calls && !this.opts.reducedMotion ? 1 + Math.sin(this.time * 7 + sv.position.x) * 0.07 : 1 });
+      const at = this.screen(sv.position.x, calls ? 2.1 : 1.65, sv.position.y);
+      if (at.ok) l.put(sv.id, calls ? 'help' : 'role', text, at.x, at.y, { ...(sv.work?.idle ? { state: 'idle' } : {}), scale: calls && !this.opts.reducedMotion ? 1 + Math.sin(this.time * 7 + sv.position.x) * 0.07 : 1 });
     }
     this.gains = this.gains.filter((g) => (g.t += dt) < 1.1);
     this.gains.forEach((g, i) => {
@@ -1164,6 +1226,15 @@ export class World3D {
       if (at.ok) l.put(`gain-${i}`, 'gain', g.text, at.x, at.y, { opacity: clamp01((1.1 - g.t) * 3), scale: Math.min(1, 0.5 + g.t * 4) });
     });
     l.end();
+  }
+
+  /** The job, and what is missing when there is nothing to do. */
+  private jobLabel(sv: SurvivorSnapshot): string {
+    if (sv.status !== 'worker') return '';
+    const why = sv.work?.idle ? pt(`workers.idle.${sv.work.idle}`) : '';
+    if (!sv.role) return why;
+    const role = tk(`a11y.world.role.${sv.role}`);
+    return why ? `${role}: ${why}` : role;
   }
 
   /** Steps: lower resolution, then lower still with simpler snow, then no shadows, then the lowest resolution. */

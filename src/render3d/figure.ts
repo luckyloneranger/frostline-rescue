@@ -1,9 +1,10 @@
 // Jointed cartoon characters animated in code: run, shovel, shiver, wave for help, follow, warm up,
 // cheer and collapse. Limbs are separate meshes on pivots; every limb is one draw call.
 import * as THREE from 'three';
+import type { WorkerRole } from '../contracts';
 import { ball, box, capsule, clamp01, cyl, ease, Kit, rimMaterial, ring } from './kit';
 
-export type Pose = 'idle' | 'run' | 'dig' | 'help' | 'warm' | 'work' | 'cheer' | 'down';
+export type Pose = 'idle' | 'run' | 'dig' | 'help' | 'warm' | 'work' | 'stir' | 'cheer' | 'down';
 
 export interface Outfit {
   readonly coat: number;
@@ -31,10 +32,54 @@ const SKIN = 0xffc9a0;
 const BOOT = 0x4a3226;
 const INK = 0x2a1f2d;
 
+/** Hat and hand tool for each job, so a worker's role reads at a glance. */
+function jobHat(role: WorkerRole): Kit {
+  const k = new Kit();
+  switch (role) {
+    case 'stoker': // leather cap with goggles pushed up
+      return k.add(ball(0.235, 14, 8), 0x5a3a2a, [0, 0.235, -0.04], [-0.2, 0, 0], [1.06, 0.85, 1.05])
+        .add(box(0.3, 0.03, 0.13), 0x452a1d, [0, 0.33, 0.2], [0.25, 0, 0])
+        .add(cyl(0.06, 0.06, 0.05, 10), 0xffb347, [-0.075, 0.395, 0.15], [1, 0, 0])
+        .add(cyl(0.06, 0.06, 0.05, 10), 0xffb347, [0.075, 0.395, 0.15], [1, 0, 0]);
+    case 'cook': // tall white hat
+      return k.add(cyl(0.2, 0.185, 0.17, 14), 0xffffff, [0, 0.42, -0.03], [-0.08, 0, 0], 1, 0.1)
+        .add(ball(0.17, 12, 8), 0xffffff, [-0.09, 0.56, -0.03]).add(ball(0.17, 12, 8), 0xffffff, [0.09, 0.56, -0.06])
+        .add(ball(0.16, 12, 8), 0xffffff, [0, 0.58, 0.05]);
+    case 'builder': // yellow hard hat
+      return k.add(ball(0.25, 14, 8), 0xffc21a, [0, 0.27, -0.03], [-0.12, 0, 0], [1.04, 0.85, 1.08])
+        .add(cyl(0.285, 0.285, 0.03, 16), 0xf0ad00, [0, 0.29, 0.015], [-0.12, 0, 0])
+        .add(box(0.06, 0.05, 0.42), 0xffe07a, [0, 0.475, -0.05], [-0.12, 0, 0]);
+    case 'gatherer': // green cap with a lamp
+      return k.add(ball(0.24, 14, 8), 0x3f8f4f, [0, 0.25, -0.04], [-0.15, 0, 0], [1.04, 0.85, 1.05])
+        .add(ring(0.215, 0.025, 18), 0x2c5e37, [0, 0.31, -0.02], [Math.PI / 2 - 0.2, 0, 0])
+        .add(ball(0.065, 10, 8), 0xfff2a8, [0, 0.34, 0.2], [0, 0, 0], 1, 0);
+  }
+}
+
+function jobTool(role: WorkerRole): Kit | null {
+  switch (role) {
+    case 'stoker':
+      return new Kit().add(cyl(0.02, 0.02, 0.6, 8), 0x9a6236, [0.02, -0.33, 0.24], [1.15, 0, 0])
+        .add(box(0.26, 0.04, 0.24), 0x5d6a80, [0.02, -0.46, 0.56], [0.32, 0, 0]);
+    case 'cook':
+      return new Kit().add(cyl(0.016, 0.016, 0.5, 8), 0xb98a5a, [0.04, -0.48, 0.03], [0.1, 0, 0])
+        .add(ball(0.065, 10, 6), 0xd98245, [0.04, -0.73, 0.06], [0, 0, 0], [1, 0.7, 1]);
+    case 'builder':
+      return new Kit().add(cyl(0.022, 0.022, 0.42, 8), 0x9a6236, [0.04, -0.3, 0.16], [Math.PI / 2, 0, 0])
+        .add(box(0.1, 0.24, 0.11), 0x5d6a80, [0.04, -0.3, 0.38]);
+    default:
+      return null;
+  }
+}
+
 export class Figure {
   readonly root = new THREE.Group();
   /** Where carried goods are stacked (on the back). */
   readonly pack = new THREE.Group();
+  /** Goods carried in both arms, in front of the body. */
+  readonly hands = new THREE.Group();
+  private job: WorkerRole | null = null;
+  private jobParts: THREE.Mesh[] = [];
   pose: Pose = 'idle';
   /** 0 = healthy colours, 1 = frozen blue. */
   frost = 0;
@@ -54,7 +99,8 @@ export class Figure {
 
   constructor(outfit: Outfit, hero: boolean) {
     this.root.add(this.body);
-    this.body.add(this.head, this.armL, this.armR, this.pack);
+    this.body.add(this.head, this.armL, this.armR, this.pack, this.hands);
+    this.hands.position.set(0, 0.52, 0.36);
     this.root.add(this.legL, this.legR);
     const mk = (parent: THREE.Object3D, kit: Kit): THREE.Mesh => {
       const m = kit.mesh(this.material);
@@ -120,6 +166,26 @@ export class Figure {
     this.pack.position.set(0, 0.4, -0.3);
   }
 
+  /** Dress for a job: hat and tool. */
+  setJob(role: WorkerRole | null): void {
+    if (role === this.job) return;
+    this.job = role;
+    for (const m of this.jobParts) {
+      m.removeFromParent();
+      m.geometry.dispose();
+    }
+    this.jobParts = [];
+    if (!role) return;
+    const hat = jobHat(role).mesh(this.material);
+    this.head.add(hat);
+    this.jobParts.push(hat);
+    const tool = jobTool(role)?.mesh(this.material);
+    if (tool) {
+      this.armR.add(tool);
+      this.jobParts.push(tool);
+    }
+  }
+
   /** Turn smoothly toward a world direction (x, z). */
   face(x: number, z: number, dt: number, rate = 14): void {
     if (Math.hypot(x, z) < 1e-4) return;
@@ -134,7 +200,7 @@ export class Figure {
   }
 
   update(dt: number, speed: number, loaded: number, motion: boolean): void {
-    const pace = this.pose === 'run' || this.pose === 'dig' ? 6 + speed * 3.4 : 2.4;
+    const pace = this.pose === 'run' || this.pose === 'dig' ? 6 + speed * 3.4 : this.pose === 'work' ? 9 : this.pose === 'stir' ? 4.5 : 2.4;
     this.phase += dt * pace;
     const s = Math.sin(this.phase);
     const c = Math.cos(this.phase);
@@ -190,10 +256,18 @@ export class Figure {
         bodyY = Math.abs(s) * 0.015;
         break;
       case 'work':
-        aRx = -1.4 + s * 0.85;
-        aLx = -0.9 + s * 0.4;
+        // Hammer: slow lift, quick strike.
+        aRx = -1.55 - Math.max(0, s) * 0.95 + Math.max(0, -s) * 0.35;
+        aLx = -0.75;
         lean = 0.14 + s * 0.09;
         bodyY = Math.abs(s) * 0.02;
+        break;
+      case 'stir':
+        aRx = -0.95 + s * 0.16;
+        aRz = -0.1 + c * 0.3;
+        aLx = -0.35;
+        lean = 0.16;
+        bodyY = (s + 1) * 0.008;
         break;
       case 'cheer':
         aLx = Math.PI;
@@ -213,6 +287,13 @@ export class Figure {
         aRx = this.tool ? -0.3 : -s * 0.05;
         headY = Math.sin(this.phase * 0.31) * 0.35;
     }
+    const holding = this.hands.children.length > 0;
+    if (holding) {
+      aLx = aRx = -1.15 + s * 0.05;
+      aLz = 0.2;
+      aRz = -0.2;
+    }
+    if (this.jobParts[1]) this.jobParts[1].visible = !holding && this.pose !== 'cheer' && this.pose !== 'down';
     if (this.frost > 0.3 && this.pose !== 'down') roll += Math.sin(this.phase * 16) * 0.02 * amp;
     headX = -lean * 0.6;
     const set = (o: THREE.Object3D, x: number, z: number): void => {
@@ -238,6 +319,7 @@ export class Figure {
   }
 
   dispose(): void {
+    this.setJob(null);
     for (const g of this.owned) g.dispose();
     this.material.dispose();
   }

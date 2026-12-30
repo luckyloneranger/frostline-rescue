@@ -43,6 +43,16 @@ export function supplyGeometry(r: ResourceType): THREE.BufferGeometry {
   }
 }
 
+/** Open crate where the stoker fetches coal. */
+export function coalBin(): THREE.Mesh {
+  const k = new Kit().add(box(0.66, 0.05, 0.56), WOOD_DARK, [0, 0.03, 0]);
+  for (const s of [-1, 1]) {
+    k.add(box(0.06, 0.24, 0.56), WOOD, [s * 0.32, 0.13, 0]).add(box(0.66, 0.24, 0.06), 0xb87643, [0, 0.13, s * 0.27]);
+    for (const t of [-1, 1]) k.add(box(0.08, 0.32, 0.08), WOOD_DARK, [s * 0.32, 0.16, t * 0.27]);
+  }
+  return k.mesh();
+}
+
 /** Vertical spacing of units in a carried stack. */
 export const STACK_STEP: Readonly<Record<ResourceType, number>> = { wood: 0.135, coal: 0.17, food: 0.19, scrap: 0.13 };
 

@@ -16,6 +16,7 @@ const CSS = `
 .fr3d-help{color:#ff3b30;font-size:21px;font-style:italic;-webkit-text-stroke:5px #fff;paint-order:stroke fill;letter-spacing:.5px}
 .fr3d-warn{color:#fff;background:#d92c20;border:3px solid #fff;border-radius:12px;font-size:22px;padding:4px 11px;box-shadow:0 3px 0 rgba(29,49,66,.4)}
 .fr3d-role{color:#fff;font-size:11px;background:rgba(29,49,66,.72);border-radius:8px;padding:3px 6px}
+.fr3d-role[data-state=idle]{background:#ffd23f;color:#1D3142}
 .fr3d-gain{color:#fff;font-size:22px;-webkit-text-stroke:5px #1D3142;paint-order:stroke fill}
 .fr3d-gain img{width:22px;height:22px}
 `;
@@ -84,6 +85,7 @@ export class Labels {
       l.key = key;
       l.el.replaceChildren();
       if (opts.state) l.el.dataset.state = opts.state;
+      else delete l.el.dataset.state;
       if (text) l.el.append(text);
       for (const r of parts) {
         const s = document.createElement('span');

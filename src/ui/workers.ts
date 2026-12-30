@@ -1,7 +1,7 @@
 // Worker role selector (spec 5.10, FR-08). Non-modal: it never pauses the world or the blizzard
 // timer. Shown only while the player is in camp and at least one recovered survivor is a worker.
 // Reads ONLY SimSnapshot; choices go out as ASSIGN_WORKER actions and take effect next step.
-import { WORKER_ROLES, type GameAction, type SimSnapshot, type WorkerRole } from '../contracts';
+import { WORKER_ROLES, type GameAction, type SimSnapshot, type WorkerIdleReason, type WorkerRole } from '../contracts';
 import { pt } from '../content/product-strings';
 import { PALETTE, rectToCss } from './layout';
 
@@ -20,6 +20,8 @@ export interface WorkerRowView {
   readonly survivorId: string;
   readonly name: string;
   readonly role: WorkerRole | null;
+  /** Why an assigned worker has nothing to do. */
+  readonly idle?: WorkerIdleReason;
 }
 
 export interface WorkerPanelModel {
@@ -40,7 +42,7 @@ export function workerPanelModel(snap: SimSnapshot): WorkerPanelModel {
   const inCamp = Math.hypot(p.x - c.x, p.y - c.y) <= WORKER_PANEL_RADIUS && !snap.player.collapsed;
   const rows = snap.survivors
     .filter((s) => s.status === 'worker')
-    .map((s) => ({ survivorId: s.id, name: survivorName(s.id), role: s.role }));
+    .map((s) => ({ survivorId: s.id, name: survivorName(s.id), role: s.role, ...(s.role && s.work?.idle ? { idle: s.work.idle } : {}) }));
   return { available: playing && inCamp && rows.length > 0, rows };
 }
 
@@ -55,6 +57,7 @@ const CSS = `
 .fr-workers[hidden],.fr-workers [hidden]{display:none!important}
 .fr-workers-row{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
 .fr-workers-name{min-width:56px;font-weight:800}
+.fr-workers-why{flex-basis:100%;font-size:12px;color:#FFD23F}
 .fr-role{min-width:44px;min-height:44px;border:0;border-radius:10px;padding:0 8px;font:800 12px Nunito,system-ui,sans-serif;background:#E8EEF5;color:#1D3142;cursor:pointer}
 .fr-role[aria-pressed=true]{background:${PALETTE.warmStrong}}
 .fr-high-contrast .fr-workers{background:#000;border:2px solid #fff}
@@ -88,6 +91,7 @@ export function createWorkerPanel(root: HTMLElement, dispatch: (a: GameAction) =
 
   let open = false;
   let sig = '';
+  const whys = new Map<string, HTMLElement>();
   toggle.addEventListener('click', () => {
     open = !open;
     toggle.setAttribute('aria-expanded', String(open));
@@ -111,9 +115,22 @@ export function createWorkerPanel(root: HTMLElement, dispatch: (a: GameAction) =
       }
       panel.hidden = !(m.available && open);
       const next = m.rows.map((x) => `${x.survivorId}:${x.role ?? ''}`).join('|');
-      if (next === sig) return;
+      const explain = (): void => {
+        for (const x of m.rows) {
+          const el = whys.get(x.survivorId);
+          const text = x.idle ? pt(`workers.idle.${x.idle}`) : '';
+          if (el && el.textContent !== text) el.textContent = text;
+          if (el) el.hidden = text === '';
+        }
+      };
+      // The buttons are rebuilt only when roles change, so a changing reason never swallows a click.
+      if (next === sig) {
+        explain();
+        return;
+      }
       sig = next;
       panel.textContent = '';
+      whys.clear();
       for (const row of m.rows) {
         const div = doc.createElement('div');
         div.className = 'fr-workers-row';
@@ -132,8 +149,13 @@ export function createWorkerPanel(root: HTMLElement, dispatch: (a: GameAction) =
           b.addEventListener('click', () => dispatch({ type: 'ASSIGN_WORKER', survivorId: row.survivorId, role }));
           div.appendChild(b);
         }
+        const why = doc.createElement('span');
+        why.className = 'fr-workers-why';
+        whys.set(row.survivorId, why);
+        div.appendChild(why);
         panel.appendChild(div);
       }
+      explain();
     },
     destroy() {
       style.remove();
