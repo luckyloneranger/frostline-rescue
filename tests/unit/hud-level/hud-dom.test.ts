@@ -1,6 +1,7 @@
 // DOM HUD rendering against a minimal fake DOM (vitest runs in node; no jsdom dependency).
 import { describe, expect, it } from 'vitest';
 import type { GameAction } from '../../../src/contracts';
+import { WIN_BEAT_MS } from '../../../src/ui/ending-beat';
 import { createHud } from '../../../src/ui/hud';
 import { makeSnapshot } from './snapshot-factory';
 
@@ -163,5 +164,61 @@ describe('DOM HUD', () => {
     const { hud, get } = setup();
     hud.update(makeSnapshot({ events: [{ tick: 1, type: 'FuelLow', threshold: 0.3 }] }));
     expect(get('hud-live').textContent).toBe('Fuel 30%');
+  });
+
+  it('lets a win play out before the card, and shows the card once with its buttons', () => {
+    const doc = new FakeDoc();
+    const root = doc.createElement('div');
+    let now = 0;
+    let saved = false;
+    const hud = createHud(root as unknown as HTMLElement, {
+      now: () => now,
+      wonReady: () => saved,
+      replaceWonButtons: true,
+      extraButtons: () => (saved ? [{ id: 'next', label: 'Next level', onClick: () => {} }] : []),
+    });
+    const won = makeSnapshot({ tick: 9, phase: 'won' });
+    hud.update(makeSnapshot({ tick: 8 }));
+    hud.update(won);
+    expect(root.find('hud-overlay')!.hidden).toBe(true);
+    expect(root.find('hud-cheer')!.hidden).toBe(false);
+    now = WIN_BEAT_MS + 1;
+    hud.update(won);
+    expect(root.find('hud-overlay')!.hidden).toBe(true); // the save is still on its way
+    saved = true;
+    hud.update(won);
+    expect(root.find('hud-overlay')!.hidden).toBe(false);
+    expect(root.find('hud-cheer')!.hidden).toBe(true);
+    expect(root.find('hud-btn-next')).not.toBeNull();
+    expect(root.find('hud-overlay')!.getAttribute('data-reveal')).toBe('on');
+    now += 1500;
+    hud.update(won);
+    expect(root.find('hud-overlay')!.getAttribute('data-reveal')).toBe('done');
+  });
+
+  it('reduced motion shows the result at once', () => {
+    const doc = new FakeDoc();
+    const root = doc.createElement('div');
+    const hud = createHud(root as unknown as HTMLElement, { now: () => 0, reducedMotion: () => true });
+    hud.update(makeSnapshot({ tick: 8 }));
+    hud.update(makeSnapshot({ tick: 9, phase: 'won' }));
+    expect(root.find('hud-overlay')!.hidden).toBe(false);
+    expect(root.find('hud-overlay')!.getAttribute('data-reveal')).toBe('');
+    expect(root.find('hud-cheer')!.hidden).toBe(true);
+  });
+
+  it('hands a win over to the host when it shows its own result', () => {
+    const doc = new FakeDoc();
+    const root = doc.createElement('div');
+    let now = 0;
+    let taken = 0;
+    const hud = createHud(root as unknown as HTMLElement, { now: () => now, takeOverWon: () => ++taken > 0 });
+    hud.update(makeSnapshot({ tick: 8 }));
+    hud.update(makeSnapshot({ tick: 9, phase: 'won' }));
+    expect(taken).toBe(0);
+    now = WIN_BEAT_MS;
+    hud.update(makeSnapshot({ tick: 9, phase: 'won' }));
+    expect(taken).toBe(1);
+    expect(root.find('hud-overlay')!.hidden).toBe(true);
   });
 });

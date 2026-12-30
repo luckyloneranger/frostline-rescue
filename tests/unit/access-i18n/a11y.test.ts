@@ -340,8 +340,18 @@ describe('no untranslated text in Spanish', () => {
     for (const id of ['level-1', 'level-2', 'level-3']) {
       const level = getLevel(id)!;
       const { root } = makeRoot();
+      let clock = 0;
+      /** Show how a run ended: first the celebration or the slump, then the card. */
+      const showEnding = (s: SimSnapshot): void => {
+        hud.update(s);
+        found.push(...visibleTexts(root));
+        clock += 5000;
+        hud.update(s);
+        found.push(...visibleTexts(root));
+      };
       const hud = createHud(root as unknown as HTMLElement, {
         level,
+        now: () => clock,
         replaceWonButtons: true,
         summaryNote: () => t('summary.note.firstClear'),
         extraButtons: (kind) => (kind === 'paused' ? [{ id: 'pause-settings', label: t('hud.pauseSettings'), onClick: () => {} }] : [{ id: 'next', label: t('summary.btn.next'), onClick: () => {} }]),
@@ -365,14 +375,12 @@ describe('no untranslated text in Spanish', () => {
         }
       }
       expect(snap.phase).toBe('won');
-      hud.update(snap);
-      found.push(...visibleTexts(root));
+      showEnding(snap);
       // Pause and failure dialogs, and the sled chip.
       hud.update(makeSnapshot({ phase: 'paused' }));
       found.push(...visibleTexts(root));
       for (const reason of ['furnace-out', 'all-collapsed', 'objective-lost'] as const) {
-        hud.update(makeSnapshot({ tick: 9, phase: 'failed', failure: { reason }, checkpointAvailable: true }));
-        found.push(...visibleTexts(root));
+        showEnding(makeSnapshot({ tick: 9, phase: 'failed', failure: { reason }, checkpointAvailable: true }));
       }
       hud.update(makeSnapshot({ sled: { id: 's', position: { x: 1, y: 1 }, attached: false, available: true, headingRad: 0, capacityBonus: 6 } } as never));
       found.push(...visibleTexts(root));

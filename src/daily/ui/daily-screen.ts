@@ -23,7 +23,9 @@ export interface DailyScreenDeps {
 export interface DailyScreen {
   /** Show today's challenge. */
   open(): Promise<void>;
-  /** Record a finished (or abandoned) run and show its summary. */
+  /** Save a finished run at once, before its summary is shown. */
+  record(summary: DailySummary): Promise<void>;
+  /** Record a finished (or abandoned) run, unless `record` already did, and show its summary. */
   showResult(summary: DailySummary): Promise<void>;
   close(): void;
   readonly visible: boolean;
@@ -171,14 +173,24 @@ export function createDailyScreen(deps: DailyScreenDeps): DailyScreen {
     mode = null;
   }
 
+  let saved: { readonly summary: DailySummary; readonly done: Promise<{ before: DailyHistory; after: DailyHistory }> } | null = null;
+  function save(summary: DailySummary): Promise<{ before: DailyHistory; after: DailyHistory }> {
+    if (saved?.summary !== summary) {
+      saved = { summary, done: deps.store.load().then(async (before) => ({ before, after: await deps.store.record(summary) })) };
+    }
+    return saved.done;
+  }
+
   return {
     get visible() {
       return !layer.hidden;
     },
     open,
+    async record(summary) {
+      await save(summary);
+    },
     async showResult(summary) {
-      const before = await deps.store.load();
-      const after = await deps.store.record(summary);
+      const { before, after } = await save(summary);
       const m = summaryModel(summary, before, after);
       const c = card('summary', dx('daily.summary.title'));
       layer.setAttribute('data-completed', String(m.completed));
