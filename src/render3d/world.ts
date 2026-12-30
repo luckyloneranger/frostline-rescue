@@ -137,6 +137,7 @@ export class World3D {
   private storm = 0;
   private winT = 0;
   private emit = 0;
+  private fireLevel = 0;
   private readonly quality: QualityPicker;
   private readonly baseRatio: number;
   private readonly resize: ResizeObserver;
@@ -896,7 +897,10 @@ export class World3D {
     this.warmth.length = 0;
     this.warmth.push({ x: c.position.x, z: c.position.y, radius: this.radius, heat });
     const flick = motion ? 1 + Math.sin(this.time * 11) * 0.05 + Math.sin(this.time * 17.3) * 0.04 : 1;
-    this.fireLight.intensity = ease(this.fireLight.intensity, heat * (c.buildings.furnace > 0 ? 30 : 13) * (1 + this.storm * 0.7), 5, dt) * flick;
+    // The flicker is applied to the eased level, never fed back into it: while the world holds still the
+    // flicker is constant, and feeding it back would brighten the fire every frame until all is white.
+    this.fireLevel = ease(this.fireLevel, heat * (c.buildings.furnace > 0 ? 30 : 13) * (1 + this.storm * 0.7), 5, dt);
+    this.fireLight.intensity = this.fireLevel * flick;
     const fpad = c.pads.find((p) => p.building === 'furnace' && p.level === 1);
     const pitGone = c.buildings.furnace > 0 || fpad?.state === 'building';
     this.pit.visible = !pitGone;
