@@ -1,5 +1,6 @@
 // Particles (snow puffs, sparks, smoke, confetti), falling snow, the rope ribbon and progress rings.
 import * as THREE from 'three';
+import { packSurface, surfaceMaterial } from './surfaces';
 import { clamp01, hash } from './kit';
 
 const MAX = 420;
@@ -177,12 +178,15 @@ export class Rope {
   constructor() {
     const g = new THREE.BufferGeometry();
     const col = new Float32Array(ROPE_PTS * SIDES * 3);
-    const a = new THREE.Color(0xffa51f);
-    const b = new THREE.Color(0xffe9ae);
+    const uv = new Float32Array(ROPE_PTS * SIDES * 2);
+    const a = new THREE.Color(0xf5a02a);
+    const b = new THREE.Color(0xf7c56a);
     const idx: number[] = [];
     for (let i = 0; i < ROPE_PTS; i++) {
       for (let s = 0; s < SIDES; s++) {
         (i % 3 < 2 ? a : b).toArray(col, (i * SIDES + s) * 3);
+        // Mirrored round the rope, so the twist has no seam.
+        uv.set([Math.abs(s / SIDES - 0.5) * 2, i * 0.5], (i * SIDES + s) * 2);
         if (i === ROPE_PTS - 1) continue;
         const p = i * SIDES + s;
         const q = i * SIDES + ((s + 1) % SIDES);
@@ -192,8 +196,12 @@ export class Rope {
     g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3));
     g.setAttribute('normal', new THREE.BufferAttribute(this.nor, 3));
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    g.setAttribute('suv', new THREE.BufferAttribute(uv, 2));
+    g.setAttribute('surf', new THREE.BufferAttribute(new Float32Array(ROPE_PTS * SIDES).fill(packSurface('rope', 0)), 1));
     g.setIndex(idx);
-    this.mesh = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x3a1d00 }));
+    const mat = surfaceMaterial(0xfff0d0, 0.3);
+    mat.emissive.setHex(0x3a1d00);
+    this.mesh = new THREE.Mesh(g, mat);
     this.mesh.frustumCulled = false;
     this.mesh.castShadow = true;
   }

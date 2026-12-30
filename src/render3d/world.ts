@@ -13,8 +13,8 @@ import { dotTexture, Flame, Footprints, Halo, haloTexture, Particles, ProgressRi
 import { Figure, HERO_OUTFIT, OUTFITS, SURVIVOR_OUTFITS, type Pose } from './figure';
 import { Bridge, heaterModel, sledMesh } from './gear';
 import { Ground, type Warmth } from './ground';
-import { Hazards } from './hazards';
-import { box, clamp01, ease, hash, Kit, KIT_MATERIAL, popOut } from './kit';
+import { clearIce, Hazards, iceBlock } from './hazards';
+import { box, clamp01, ease, hash, Kit, KIT_MATERIAL, lightShadow, popOut, rock } from './kit';
 import { Wolf } from './wolf';
 import { Labels } from './labels';
 import { QualityPicker, StepBlend } from './motion';
@@ -113,8 +113,8 @@ export class World3D {
   private readonly coalLumps: THREE.Mesh[] = [];
   private meals = 0;
   private workT = 0;
-  private readonly iceGeo = new THREE.CylinderGeometry(0.42, 0.62, 1.5, 6).toNonIndexed();
-  private readonly iceMat = new THREE.MeshStandardMaterial({ color: 0x9fdcff, emissive: 0x2a7fc4, emissiveIntensity: 0.35, transparent: true, opacity: 0.62, roughness: 0.12, flatShading: true, depthWrite: false });
+  private readonly iceGeo = iceBlock();
+  private readonly iceMat = clearIce();
   private readonly folkRings = new Map<string, ProgressRing>();
   private readonly tents: Built[] = [];
   private readonly built = new Map<string, Built>();
@@ -488,7 +488,7 @@ export class World3D {
       const z = side === 2 ? (open ? -7.5 - b * 4 : -1.4 - b * 7) : b * (level.height - 3);
       plant(x, z, 0.85 + hash(i) * 0.6, hash(i + 0.5));
     }
-    const pines = new THREE.InstancedMesh(pineGeometry(), KIT_MATERIAL, spots.length);
+    const pines = lightShadow(new THREE.InstancedMesh(pineGeometry(), KIT_MATERIAL, spots.length));
     spots.forEach((s, i) => pines.setMatrixAt(i, s));
     pines.castShadow = true;
     pines.receiveShadow = true;
@@ -511,7 +511,7 @@ export class World3D {
     }
     if (open) {
       // Ice floes out on the open water.
-      const floes = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.6, 0.54, 0.12, 7), new THREE.MeshLambertMaterial({ color: 0xeaf7ff, flatShading: true }), 22);
+      const floes = new THREE.InstancedMesh(new Kit().use('ice', 0.12).add(rock(0.62, 2, 3, 0.35), 0xb5dcec, [0, 0, 0], [0, 0, 0], [1, 0.2, 1], 0.3).geometry(0), KIT_MATERIAL, 22);
       for (let i = 0; i < 22; i++) {
         const z = -0.4 - hash(i * 5.9) * 5;
         const k = 0.5 + hash(i * 1.9) * 0.9;
@@ -544,7 +544,7 @@ export class World3D {
     }
     this.coalBin.add(coalBin());
     for (let i = 0; i < 8; i++) {
-      const lump = new THREE.Mesh(this.geo.coal, KIT_MATERIAL);
+      const lump = lightShadow(new THREE.Mesh(this.geo.coal, KIT_MATERIAL));
       lump.castShadow = true;
       lump.position.set(((i % 3) - 1) * 0.17, 0.13 + Math.floor(i / 3) * 0.12, ((i % 2) - 0.5) * 0.2);
       lump.rotation.y = i * 1.3;
@@ -681,7 +681,7 @@ export class World3D {
   }
 
   private pushStack(r: ResourceType, pop: number): void {
-    const mesh = new THREE.Mesh(this.geo[r], KIT_MATERIAL);
+    const mesh = lightShadow(new THREE.Mesh(this.geo[r], KIT_MATERIAL));
     mesh.castShadow = true;
     mesh.position.y = this.stack.reduce((a, b) => a + STACK_STEP[b.r], 0) * (this.towed ? 0.34 : 1);
     this.packRoot().add(mesh);
@@ -698,7 +698,7 @@ export class World3D {
   }
 
   private fly(r: ResourceType, from: THREE.Vector3, to: () => THREE.Vector3, delay: number, done?: () => void): void {
-    const mesh = new THREE.Mesh(this.geo[r], KIT_MATERIAL);
+    const mesh = lightShadow(new THREE.Mesh(this.geo[r], KIT_MATERIAL));
     mesh.castShadow = true;
     mesh.visible = false;
     this.scene.add(mesh);
@@ -880,7 +880,7 @@ export class World3D {
     at.userData.held = r ?? undefined;
     at.clear();
     if (!r) return;
-    const mesh = new THREE.Mesh(this.geo[r], KIT_MATERIAL);
+    const mesh = lightShadow(new THREE.Mesh(this.geo[r], KIT_MATERIAL));
     mesh.castShadow = true;
     mesh.scale.setScalar(1.25);
     at.add(mesh);
@@ -1110,7 +1110,7 @@ export class World3D {
         n.group.clear();
         n.shown = r.remaining;
         for (let i = 0; i < r.remaining; i++) {
-          const m = new THREE.Mesh(this.geo[r.resource], KIT_MATERIAL);
+          const m = lightShadow(new THREE.Mesh(this.geo[r.resource], KIT_MATERIAL));
           m.castShadow = true;
           const row = i < 3 ? 0 : i < 5 ? 1 : 2;
           const col = i < 3 ? i - 1 : i < 5 ? i - 3.5 : i - 5.5;

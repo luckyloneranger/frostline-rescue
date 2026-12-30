@@ -5,7 +5,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { LevelData } from '../contracts';
 import { biomeSnowTint, type BiomeDef } from '../content/biomes';
-import { clamp01, ease, hash, rimMaterial } from './kit';
+import { clamp01, ease, hash, sculpt, wobble } from './kit';
+import { snowMaterial } from './surfaces';
 
 const STEP_X = 0.4;
 const STEP_Z = 0.346;
@@ -27,6 +28,9 @@ interface Pillar {
   readonly tile: number;
   readonly jitter: number;
   readonly tint: number;
+  /** Its own turn and girth, as the x and z of a unit step. */
+  readonly ax: number;
+  readonly az: number;
   h: number;
   target: number;
   shake: number;
@@ -52,14 +56,23 @@ interface Flying {
 const ROUND = 0.2;
 /** Silhouettes (radius, height) and sides: normal view, slow devices, and the shadow pass. */
 const SHAPES: readonly { readonly sides: number; readonly outline: readonly (readonly [number, number])[] }[] = [
-  { sides: 10, outline: [[0.2, 0], [ROUND * 1.03, FULL - 0.18], [ROUND * 0.93, FULL - 0.075], [ROUND * 0.6, FULL - 0.014], [0, FULL]] },
+  { sides: 10, outline: [[0.2, 0], [ROUND * 1.05, FULL - 0.18], [ROUND * 0.93, FULL - 0.07], [ROUND * 0.55, FULL - 0.01], [0, FULL]] },
   { sides: 8, outline: [[0.2, 0], [ROUND * 1.02, FULL - 0.16], [ROUND * 0.8, FULL - 0.04], [0, FULL]] },
   { sides: 6, outline: [[0.2, 0], [ROUND, FULL - 0.1], [0, FULL]] },
 ];
 
 /** All three shapes in one buffer; the draw range picks which one is drawn. */
 function pillarGeometry(): { geometry: THREE.BufferGeometry; ranges: readonly { start: number; count: number }[] } {
-  const parts = SHAPES.map((s) => new THREE.LatheGeometry(s.outline.map(([x, y]) => new THREE.Vector2(x, y)), s.sides));
+  const parts = SHAPES.map((s, i) => {
+    const g = new THREE.LatheGeometry(s.outline.map(([x, y]) => new THREE.Vector2(x, y)), s.sides);
+    // Lumpy like a packed clod, not turned on a lathe. Each pillar is also turned its own way.
+    return i > 0 ? g : sculpt(g, (p) => {
+      const k = 0.86 + wobble(p.x * 9 + 3, p.y * 5, p.z * 9) * 0.3;
+      p.x *= k;
+      p.z *= k;
+      if (p.y > FULL - 0.2) p.y += (wobble(p.x * 11 + 7, 2, p.z * 11) - 0.6) * 0.07;
+    });
+  });
   let start = 0;
   const ranges = parts.map((g) => {
     const count = g.index?.count ?? 0;
@@ -115,7 +128,7 @@ export class Snowfield {
 
   constructor(level: LevelData, biome: BiomeDef, isWater: (x: number, y: number) => boolean) {
     this.biome = biome;
-    const mat = rimMaterial(0xe6f4ff, 0.5, 0.5);
+    const mat = snowMaterial();
     const { geometry, ranges } = pillarGeometry();
     this.mesh = new THREE.InstancedMesh(geometry, mat, MAX_VISIBLE);
     // Shadows only need the outline, so they get the simplest shape.
@@ -147,7 +160,9 @@ export class Snowfield {
           // Open water carries on past the map edge, up to a far bank.
           if (ch === undefined && ty >= -6 && isWater(jx, jz)) continue;
         } else continue;
-        const p: Pillar = { x: jx, z: jz, tile, jitter: (hash(n + 0.71) - 0.5) * 0.2, tint: 0.9 + hash(n + 0.13) * 0.14, h: scenery, target: scenery, shake: 0 };
+        const turn = hash(n + 0.53) * 6.28;
+        const girth = 0.95 + hash(n + 0.91) * 0.16;
+        const p: Pillar = { ax: Math.cos(turn) * girth, az: Math.sin(turn) * girth, x: jx, z: jz, tile, jitter: (hash(n + 0.71) - 0.5) * 0.2, tint: 0.9 + hash(n + 0.13) * 0.14, h: scenery, target: scenery, shake: 0 };
         if (scenery > 0) p.h = p.target = scenery + p.jitter;
         this.pillars.push(p);
         if (tile >= 0) {
@@ -157,6 +172,8 @@ export class Snowfield {
         }
       }
     }
+    // Nearest row first: snow in front hides the rows behind before they are painted.
+    this.pillars.reverse();
   }
 
   private heightFor(p: Pillar, depth: number): number {
@@ -277,9 +294,9 @@ export class Snowfield {
       }
       if (p.shake > 0) lx += Math.sin(p.shake * 44 + p.jitter * 60) * 0.18 * p.shake;
       const o = n * 16;
-      mats[o] = 1; mats[o + 1] = 0; mats[o + 2] = 0; mats[o + 3] = 0;
+      mats[o] = p.ax; mats[o + 1] = 0; mats[o + 2] = -p.az; mats[o + 3] = 0;
       mats[o + 4] = lx; mats[o + 5] = 1; mats[o + 6] = lz; mats[o + 7] = 0;
-      mats[o + 8] = 0; mats[o + 9] = 0; mats[o + 10] = 1; mats[o + 11] = 0;
+      mats[o + 8] = p.az; mats[o + 9] = 0; mats[o + 10] = p.ax; mats[o + 11] = 0;
       mats[o + 12] = p.x - lx * (FULL - h); mats[o + 13] = h - FULL; mats[o + 14] = p.z - lz * (FULL - h); mats[o + 15] = 1;
       tint(p.tint, p.tile >= 0 ? (this.depth[p.tile] ?? 0) : 2, Math.max(0, p.tile));
       n++;
