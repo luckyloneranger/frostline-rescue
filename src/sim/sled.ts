@@ -4,6 +4,7 @@
 // Sled state is created only on attach, so runs that never touch the sled (and every level without
 // one) keep byte-identical state, checkpoints and hashes. Pure and deterministic: no clock, no RNG.
 import type { BalanceConfig, LevelData, SledBalance, SledDef } from '../contracts';
+import { bumps, shortSide, type BodyPart, type Solid } from './footprints';
 import type { GameState, MutVec2 } from './state';
 
 /** Player centre within this distance of the sled centre attaches it (tiles). */
@@ -110,6 +111,43 @@ export function steerSled(state: GameState, balance: BalanceConfig, dt: number, 
   // The shovel and sprite face the way the sled is actually going.
   state.player.facing = { x: dir.x, y: dir.y };
   return { x: dir.x * m, y: dir.y * m };
+}
+
+/** Along the heading: where the middle of the sled is drawn, and how wide it is. */
+const TOWED = [-1.15, 0.32] as const;
+const RACING = [-1, 0.36] as const;
+/** The dogs run this far ahead in the escape. */
+const DOGS_AHEAD = 1.6;
+const DOGS_WIDE = 0.4;
+/** Hardest they swerve in one step (radians). */
+const SWERVE = 0.5;
+
+/**
+ * The dogs do not run through a hut: with one right ahead they swerve to the side that has less of it in
+ * the way. It only bends the heading, so the sled never stops for something the driver is steering round.
+ */
+export function swerve(state: GameState, solids: readonly Solid[]): void {
+  const sled = state.player.sled;
+  if (!sled?.attached) return;
+  const { x, y } = state.player.pos;
+  const c = Math.cos(sled.headingRad);
+  const s = Math.sin(sled.headingRad);
+  const at = bumps(solids, { x: x + c * DOGS_AHEAD, y: y + s * DOGS_AHEAD }, DOGS_WIDE);
+  if (!at) return;
+  const side = shortSide(at.solid, x, y, c, s);
+  sled.headingRad = wrapAngle(sled.headingRad + side * Math.min(SWERVE, at.depth / DOGS_AHEAD));
+}
+
+/** What bumps into buildings: the player, and the sled with them. The first part is the player. */
+export function heroBody(state: GameState, radius: number, racing: boolean): BodyPart[] {
+  const out: BodyPart[] = [{ x: 0, y: 0, r: radius }];
+  const sled = state.player.sled;
+  if (!sled?.attached) return out;
+  const c = Math.cos(sled.headingRad);
+  const s = Math.sin(sled.headingRad);
+  const [along, r] = racing ? RACING : TOWED;
+  out.push({ x: c * along, y: s * along, r });
+  return out;
 }
 
 /** Where the sled is drawn: its authored spot, or trailing behind an attached player. */

@@ -8,10 +8,11 @@ import { createCueLedger } from '../game/cue-ledger';
 import type { RenderOptions } from '../render/game-scene';
 import { ripSize, type RipSize } from '../content/rope-feel';
 import { pt } from '../content/product-strings';
-import { COAL_PILE } from '../sim/worker-jobs';
+import { buildingYaw, COAL_BIN_YAW, COAL_PILE, findTentSpots, tentYaw } from '../sim/footprints';
 import { tk } from '../ui/strings';
 import { dotTexture, Flame, Footprints, Halo, haloTexture, Particles, ProgressRing, Rope, Snowfall } from './effects';
 import { Figure, HERO_OUTFIT, OUTFITS, SURVIVOR_OUTFITS, type Pose } from './figure';
+import { Contact } from './contact';
 import { FinaleView, isParty, RUN_SLED, seatOf } from './finale';
 import { Bridge, heaterModel, sledMesh } from './gear';
 import { Ground, type Warmth } from './ground';
@@ -124,6 +125,7 @@ export class World3D {
   private readonly iceMat = clearIce();
   private readonly folkRings = new Map<string, ProgressRing>();
   private readonly tents: Built[] = [];
+  private readonly contact: Contact;
   private readonly built = new Map<string, Built>();
   private readonly pads = new Map<string, { mark: THREE.Mesh; ring: ProgressRing }>();
   private readonly nodes = new Map<string, { group: THREE.Group; shown: number; pop: number }>();
@@ -190,7 +192,9 @@ export class World3D {
     sc.near = 1;
     sc.far = 50;
 
-    this.tentSpots = this.findTentSpots();
+    this.tentSpots = findTentSpots(level);
+    this.contact = new Contact(level);
+    this.scene.add(this.contact.warmUp);
     this.biome = biomeForLevel(level);
     this.look = this.biome.id === DEFAULT_BIOME_ID ? SKIES.tundra : SKIES.coast;
     this.ground = new Ground(level, new THREE.Color(this.biome.groundTint).lerp(new THREE.Color(0xffffff), 0.45).getHex());
@@ -448,6 +452,7 @@ export class World3D {
     this.hero.dispose();
     for (const f of this.folk.values()) f.fig.dispose();
     for (const w of this.wolves.values()) w.dispose();
+    this.contact.dispose();
     this.iceGeo.dispose();
     this.iceMat.dispose();
     for (const r of this.folkRings.values()) r.dispose();
@@ -593,7 +598,7 @@ export class World3D {
       this.coalBin.add(lump);
     }
     this.coalBin.position.set(level.camp.x + COAL_PILE.x, 0, level.camp.y + COAL_PILE.y);
-    this.coalBin.rotation.y = -0.35;
+    this.coalBin.rotation.y = COAL_BIN_YAW;
     this.scene.add(this.coalBin);
     for (const p of level.pads) {
       const k = new Kit();
@@ -630,6 +635,7 @@ export class World3D {
     this.built.clear();
     for (const t of this.tents) this.drop(t.group);
     this.tents.length = 0;
+    this.contact.reset();
     this.radius = s.camp.outerRadius;
     this.meals = s.camp.meals;
     this.winT = 0;
@@ -978,7 +984,7 @@ export class World3D {
       const g = tent(i);
       const [ox, oz] = spots[i]!;
       g.position.set(this.level.camp.x + ox, 0, this.level.camp.y + oz);
-      g.rotation.y = ox < 0 ? 0.65 : -0.35;
+      g.rotation.y = tentYaw(ox, 0);
       g.scale.setScalar(0.01);
       this.scene.add(g);
       this.tents.push({ group: g, t: this.started ? -0.5 : 1, finished: false });
@@ -1019,22 +1025,6 @@ export class World3D {
     mesh.castShadow = true;
     mesh.scale.setScalar(1.25);
     at.add(mesh);
-  }
-
-  /** Free ground round the camp for tents: clear of pads, gear, the rope post and walls. */
-  private findTentSpots(): (readonly [number, number])[] {
-    const { level } = this;
-    const taken = [...level.pads, ...(level.sled ? [level.sled] : []), ...(level.portableHeaters ?? []), ...(level.rope ? [level.rope] : [])];
-    const out: (readonly [number, number])[] = [];
-    const ring = [[-5.5, -1.1], [4.7, -1.2], [-5.4, 2.6], [5, 2.8], [-3.4, -2.4], [3.4, -2.6], [-6, 0.8], [6, 0.9], [-2.6, 3], [2.8, 3.1]] as const;
-    for (const [dx, dz] of ring) {
-      const x = level.camp.x + dx;
-      const z = level.camp.y + dz;
-      if (level.collision[Math.floor(z)]?.[Math.floor(x)] !== '.' || Number(level.snow[Math.floor(z)]?.[Math.floor(x)] ?? 1) > 0) continue;
-      if (x < 1.4 || x > level.width - 1.4 || taken.some((p) => Math.hypot(p.x - x, p.y - z) < 1.75)) continue;
-      out.push([dx, dz]);
-    }
-    return out.slice(0, 4);
   }
 
   /** Hidden survivors call for help once their authored signal is due (the 2D view shows smoke). */
@@ -1102,7 +1092,7 @@ export class World3D {
         const g = building(p.building, p.level);
         g.position.set(p.position.x, 0, p.position.y);
         // Small huts face the fire; the furnace door faces the player.
-        g.rotation.y = p.building === 'furnace' ? VIEW_YAW : p.position.x < c.position.x ? 0.55 : -0.2;
+        g.rotation.y = p.building === 'furnace' ? VIEW_YAW : buildingYaw(p.position.x, c.position.x);
         g.userData.scale = g.scale.x;
         this.scene.add(g);
         if (p.building === 'signalTower') this.addBeam(p.position.x, p.position.y);
@@ -1129,6 +1119,11 @@ export class World3D {
       const glow = b.group.getObjectByName('glow');
       if (glow) glow.visible = p.building !== 'furnace' || c.fuel > 0;
     }
+    const bump = this.contact.update(s, this.modelOf, this.heroAt, VIEW_YAW, VIEW_PITCH, dt, motion);
+    if (bump && bump.height > 0 && !this.opts.reducedParticles) {
+      // Snow shaken off the edge of the roof, on the side that was hit.
+      this.puffs.burst(bump.x - bump.dx * 0.7, bump.height * 0.75, bump.z - bump.dz * 0.7, { count: 9, color: 0xffffff, speed: 0.9, up: 0.5, size: 0.11, life: 0.75, spread: 0.45 });
+    }
     if (c.buildings.furnace > 0 && c.fuel > 0 && !this.opts.reducedParticles) {
       this.smokeT += dt;
       if (this.smokeT > 0.22) {
@@ -1139,6 +1134,8 @@ export class World3D {
     }
   }
   private smokeT = 0;
+  /** The drawn model of a footprint. */
+  private readonly modelOf = (id: string): THREE.Group | undefined => (id.startsWith('tent-') ? this.tents[Number(id.slice(5))]?.group : this.built.get(id)?.group);
 
   /** An upgrade that shares its spot with a building still to be built stays out of sight until it can be used. */
   private waiting(s: SimSnapshot, p: PadSnapshot): boolean {

@@ -4,6 +4,7 @@
 import type { LevelData, WolfSnapshot } from '../contracts';
 import type { SimSystem, SystemContext } from './context';
 import { inWarmth } from './exposure';
+import { circle, slide, solidsOf, WOLF_RADIUS } from './footprints';
 import { requirementMet } from './snapshot';
 import type { GameState, WolfState } from './state';
 
@@ -22,12 +23,26 @@ export function setMode(w: WolfState, mode: WolfState['mode']): void {
   w.ticks = 0;
 }
 
-/** One step along (dx, dy), sliding along obstacles. Returns false when it could not move at all. */
-function move(state: GameState, ctx: SystemContext, w: WolfState, dx: number, dy: number, dist: number): boolean {
+export const WOLF = circle(WOLF_RADIUS);
+
+/**
+ * One step along (dx, dy), sliding along obstacles and trotting round buildings. A `leap` that lands on a
+ * building ends there. Returns false when it could not move at all.
+ */
+function move(state: GameState, ctx: SystemContext, w: WolfState, dx: number, dy: number, dist: number, leap = false): boolean {
   const free = (x: number, y: number): boolean =>
     ctx.level.collision[Math.floor(y)]?.[Math.floor(x)] === '.' && !inWarmth(state, ctx.level, ctx.balance, { x, y });
   const nx = w.x + dx * dist;
   const ny = w.y + dy * dist;
+  const to = { x: nx, y: ny };
+  const at = slide(solidsOf(state, ctx.level), w, to, WOLF, leap ? undefined : { x: w.x + dx * 4, y: w.y + dy * 4 });
+  if (at !== to) {
+    const went = Math.hypot(at.x - w.x, at.y - w.y);
+    if (!free(at.x, at.y) || went < dist * (leap ? 0.6 : 0.1)) return false;
+    w.x = at.x;
+    w.y = at.y;
+    return true;
+  }
   if (free(nx, ny)) {
     w.x = nx;
     w.y = ny;
@@ -71,7 +86,7 @@ export const stepWolves: SimSystem = (state, ctx) => {
       case 'leap': {
         const dir = w.dir ?? w.face;
         w.face = { ...dir };
-        const moved = move(state, ctx, w, dir.x, dir.y, t.leapSpeed * ctx.dt);
+        const moved = move(state, ctx, w, dir.x, dir.y, t.leapSpeed * ctx.dt, true);
         if (prey && Math.hypot(p.pos.x - w.x, p.pos.y - w.y) <= BITE_REACH) {
           p.condition = Math.max(0, p.condition - t.biteLoss);
           delete w.dir;

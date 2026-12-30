@@ -16,6 +16,7 @@
 //   immediately before the blizzard begins.
 import { START_BLIZZARD_TARGET } from '../actions';
 import type { SystemContext, SimSystem } from '../context';
+import { circle, coveredTiles, FOLK_RADIUS, furnaceRadius, slide, solidsOf, wayClear } from '../footprints';
 import type { GameState, MutVec2, SurvivorState } from '../state';
 import { finaleWaits, startFinale } from '../finale';
 import { emberGlow, escaping, exposureOf, playerLossPerSec, stepBlackout, stepCoalSupply, stepFreezing, warmHoldSec } from '../exposure';
@@ -108,7 +109,7 @@ function lineClear(level: LevelData, a: MutVec2, b: { x: number; y: number }): b
 }
 
 /** BFS over walkable tiles; returns the centre of the first tile on the path, or null if unreachable. */
-function nextPathTile(level: LevelData, from: MutVec2, to: { x: number; y: number }): { x: number; y: number } | null {
+function nextPathTile(level: LevelData, from: MutVec2, to: { x: number; y: number }, avoid?: ReadonlySet<number>): { x: number; y: number } | null {
   const fx = Math.floor(from.x);
   const fy = Math.floor(from.y);
   const tx = Math.floor(to.x);
@@ -131,7 +132,7 @@ function nextPathTile(level: LevelData, from: MutVec2, to: { x: number; y: numbe
       const ny = cy + dy;
       if (!walkable(level, nx, ny)) continue;
       const ni = ny * w + nx;
-      if (parent[ni] !== -2) continue;
+      if (parent[ni] !== -2 || (ni !== goal && avoid?.has(ni))) continue;
       parent[ni] = cur;
       queue.push(ni);
     }
@@ -221,16 +222,30 @@ function moveFollower(state: GameState, ctx: SystemContext, s: SurvivorState, ra
   const speed =
     ctx.balance.player.moveSpeed * FOLLOW_SPEED_FACTOR * (depth > 0 ? ctx.balance.player.deepSnowSpeedFactor : 1);
   const maxStep = speed * ctx.dt;
-  if (lineClear(ctx.level, s.pos, p)) {
-    if (d > trail) moveToward(s.pos, p, Math.min(maxStep, d - trail));
+  const solids = solidsOf(state, ctx.level);
+  if (lineClear(ctx.level, s.pos, p) && wayClear(solids, s.pos, p, FOLK_RADIUS)) {
+    stepRound(state, ctx, s, p, d > trail ? Math.min(maxStep, d - trail) : 0);
     return;
   }
-  const next = nextPathTile(ctx.level, s.pos, p);
+  // By tiles round buildings, or squeezing past one where only a narrow lane is left.
+  const next = nextPathTile(ctx.level, s.pos, p, coveredTiles(solids, ctx.level.width)) ?? nextPathTile(ctx.level, s.pos, p);
   if (!next) {
     separate(state, ctx, s);
     return;
   }
-  moveToward(s.pos, next, maxStep);
+  stepRound(state, ctx, s, next, maxStep);
+}
+
+const FOLK = circle(FOLK_RADIUS);
+
+/** One step toward `target`, round whatever is built in between. */
+function stepRound(state: GameState, ctx: SystemContext, s: SurvivorState, target: { x: number; y: number }, maxStep: number): void {
+  const to = { x: s.pos.x, y: s.pos.y };
+  if (maxStep > 0) moveToward(to, target, maxStep);
+  const at = slide(solidsOf(state, ctx.level), s.pos, to, FOLK, target);
+  if (at !== to && !walkable(ctx.level, Math.floor(at.x), Math.floor(at.y))) return;
+  s.pos.x = at.x;
+  s.pos.y = at.y;
 }
 
 // ---------- step 6: followers ----------
@@ -281,11 +296,14 @@ export const stepFollowers: SimSystem = (state, ctx) => {
         if (s.status === 'following') {
           rank++;
           // Rescue registers when the follower reaches camp, lit or cold (usability fix).
-          if (dist(s.pos, ctx.level.camp) <= campRadius(state, ctx.balance)) startResting(ctx, s);
+          // A cold furnace is solid too: whoever trails a player standing against it has arrived.
+          const beside = state.camp.buildings.furnace > 0 ? furnaceRadius(state.camp.buildings.furnace) + FOLLOW_BASE_DISTANCE + 0.8 : 0;
+          if (dist(s.pos, ctx.level.camp) <= Math.max(campRadius(state, ctx.balance), beside)) startResting(ctx, s);
         }
         break;
       }
       case 'separated': {
+        stepRound(state, ctx, s, s.pos, 0);
         if (near && escortCount(state) < pb.followerCapacity) {
           s.status = 'following';
           s.timerTicks = 0;
@@ -293,6 +311,7 @@ export const stepFollowers: SimSystem = (state, ctx) => {
         break;
       }
       case 'resting': {
+        stepRound(state, ctx, s, s.pos, 0); // a building may go up where they sat down
         s.timerTicks += 1;
         if (s.timerTicks >= recoveryTicks) {
           s.status = 'worker';

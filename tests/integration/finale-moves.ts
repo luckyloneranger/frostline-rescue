@@ -1,14 +1,17 @@
 // How the scripted players handle the endings that are not the storm. Test aid only.
 import type { LevelData, SimSnapshot, Vec2 } from '../../src/contracts';
+import type { Around } from './steer';
 
 const WAITING = new Set(['hidden', 'stranded', 'warming', 'separated', 'collapsed']);
 const dist = (a: Vec2, b: Vec2): number => Math.hypot(a.x - b.x, a.y - b.y);
+
+const TOW_RING = 2;
 
 /** Runs a ring round the nearest wolf, winded ones first, which closes the rope round it. */
 export class Lasso {
   private way: Vec2[] = [];
   private prey = '';
-  next(snap: SimSnapshot, level: LevelData): Vec2 | null {
+  next(snap: SimSnapshot, level: LevelData, around: Around): Vec2 | null {
     const p = snap.player.position;
     const c = snap.camp.position;
     const inner = Math.max(snap.camp.innerRadius, 1.5);
@@ -24,7 +27,8 @@ export class Lasso {
     this.prey = w.id;
     const start = Math.atan2(p.y - w.position.y, p.x - w.position.x);
     const round = (r: number): Vec2[] => Array.from({ length: 10 }, (_, i) => ({ x: w.position.x + Math.cos(start + i * 0.8) * r, y: w.position.y + Math.sin(start + i * 0.8) * r }));
-    this.way = round(1.4).filter((q) => level.collision[Math.floor(q.y)]?.[Math.floor(q.x)] === '.');
+    // A sled in tow cannot turn that tightly.
+    this.way = round(snap.sled?.attached ? TOW_RING : 1.4).filter((q) => level.collision[Math.floor(q.y)]?.[Math.floor(q.x)] === '.' && around.free(q));
     return this.way[0] ?? null;
   }
 }
