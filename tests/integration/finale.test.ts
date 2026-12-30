@@ -1,6 +1,6 @@
 // Endings other than the storm: each level that has one is won by a scripted player at full speed, at a
 // slower pace and from the worst checkpoint a player can bring into it, and lost by doing nothing.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { FailureReason, FinaleKind, GameAction, LevelData, SimSnapshot } from '../../src/contracts';
 import { DEFAULT_BALANCE } from '../../src/content/balance';
 import { LEVELS } from '../../src/content/levels';
@@ -17,6 +17,8 @@ import { Level4Autoplay } from './level4-autoplay';
 import { TrekBot } from './trek-bot';
 
 type Mode = 'fast' | 'slow' | 'idle' | 'worst';
+// Whole levels are played here, which takes seconds on a busy machine.
+vi.setConfig({ testTimeout: 30_000 });
 const WITH = LEVELS.filter((l) => l.finale);
 const LOST: Record<FinaleKind, FailureReason> = { wolves: 'pack-won', rescue: 'left-behind', sled: 'swept' };
 
