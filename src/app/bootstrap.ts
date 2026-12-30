@@ -19,7 +19,7 @@ import { createDraftStore, createEditorScreen, createIndexedDbDraftBackend, crea
 import { createInputAdapter, type InputAdapter } from '../input/input-adapter';
 import { createLocalStorageAdapter, createIndexedDbStorage, createMemoryStorage, createSaveStore, type CompletionOptions, type SaveStore } from '../persist';
 import { GameScene, SCENE_KEY, type RenderOptions } from '../render/game-scene';
-import { screenToWorld, supports3d, World3D } from '../render3d/world';
+import { screenToWorld, World3D } from '../render3d/world';
 import { createHud, type Hud } from '../ui/hud';
 import { renderLevelCards } from '../ui/level-select';
 import { personalBestNote, summaryButtons, summaryStats } from '../ui/summary';
@@ -207,7 +207,7 @@ export function bootstrap(parent: HTMLElement): { shell: Shell } {
     });
     // Role selector (spec 5.10): non-modal, so assignments never pause the world.
     workersUi = createWorkerPanel(parent, (a) => s.dispatch(a));
-    const view3d = supports3d(level) ? open3d(parent, level) : null;
+    const view3d = new URLSearchParams(location.search).get('view') === '2d' ? null : open3d(parent, level);
     world = view3d;
     const onFrame = (delta: number, scene: GameView | null): void => {
       if (session !== s) return;

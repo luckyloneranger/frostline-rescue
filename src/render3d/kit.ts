@@ -5,8 +5,35 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 
 export type V3 = readonly [number, number, number];
 
+/**
+ * Matte material with a cool rim light, so shapes separate from the snow like in a rendered cartoon.
+ * `glint` adds tiny sparkles (snow only).
+ */
+export function rimMaterial(rim: number, strength: number, glint = 0): THREE.MeshLambertMaterial {
+  const m = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const c = new THREE.Color(rim);
+  m.onBeforeCompile = (s) => {
+    if (glint > 0) {
+      s.vertexShader = s.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vSpot;')
+        .replace('#include <project_vertex>', `#include <project_vertex>
+vSpot = (modelMatrix * instanceMatrix * vec4(transformed, 1.)).xyz;`);
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vSpot;');
+    }
+    s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `
+float rimK = pow(1. - saturate(dot(normalize(normal), normalize(vViewPosition))), 2.6);
+outgoingLight += vec3(${c.r.toFixed(3)}, ${c.g.toFixed(3)}, ${c.b.toFixed(3)}) * rimK * ${strength.toFixed(2)} * (.35 + dot(outgoingLight, vec3(.33)));
+${glint > 0 ? `vec3 gc = floor(vSpot * 34.);
+float gs = fract(sin(dot(gc, vec3(12.98, 78.23, 37.71))) * 43758.5);
+outgoingLight += vec3(.9, .97, 1.) * step(.9965, gs) * step(.55, normal.y) * ${glint.toFixed(2)};` : ''}
+#include <opaque_fragment>`);
+  };
+  m.customProgramCacheKey = () => `rim-${rim}-${strength}-${glint}`;
+  return m;
+}
+
 /** Shared material for everything built with the kit. */
-export const KIT_MATERIAL = new THREE.MeshLambertMaterial({ vertexColors: true });
+export const KIT_MATERIAL = rimMaterial(0xcfe6ff, 0.3);
 /** Unlit variant for flames, lit windows and glowing parts. */
 export const GLOW_MATERIAL = new THREE.MeshBasicMaterial({ vertexColors: true });
 

@@ -1,7 +1,7 @@
 // Jointed cartoon characters animated in code: run, shovel, shiver, wave for help, follow, warm up,
 // cheer and collapse. Limbs are separate meshes on pivots; every limb is one draw call.
 import * as THREE from 'three';
-import { ball, box, capsule, clamp01, cyl, ease, Kit, ring } from './kit';
+import { ball, box, capsule, clamp01, cyl, ease, Kit, rimMaterial, ring } from './kit';
 
 export type Pose = 'idle' | 'run' | 'dig' | 'help' | 'warm' | 'work' | 'cheer' | 'down';
 
@@ -45,7 +45,7 @@ export class Figure {
   private readonly legL = new THREE.Group();
   private readonly legR = new THREE.Group();
   private readonly tool: THREE.Mesh | null;
-  private readonly material = new THREE.MeshLambertMaterial({ vertexColors: true });
+  private readonly material = rimMaterial(0xdcecff, 0.85);
   private readonly owned: THREE.BufferGeometry[] = [];
   private phase = Math.random() * 6;
   private yaw = 0;
@@ -81,6 +81,8 @@ export class Figure {
       .add(ring(0.19, 0.06, 18), outfit.trim, [0, 0.165, 0.09], [-0.08, 0, 0], [1, 1.04, 1])
       .add(ball(0.03, 8, 6), INK, [-0.075, 0.175, 0.226], [0, 0, 0], [1, 1.35, 0.7], 0)
       .add(ball(0.03, 8, 6), INK, [0.075, 0.175, 0.226], [0, 0, 0], [1, 1.35, 0.7], 0)
+      .add(ball(0.011, 6, 5), 0xffffff, [-0.066, 0.192, 0.246], [0, 0, 0], 1, 0)
+      .add(ball(0.011, 6, 5), 0xffffff, [0.084, 0.192, 0.246], [0, 0, 0], 1, 0)
       .add(ball(0.034, 8, 6), 0xff9d7a, [0, 0.13, 0.245], [0, 0, 0], 1, 0)
       .add(ball(0.03, 8, 6), 0xff8f86, [-0.118, 0.115, 0.2], [0, 0, 0], [1, 0.7, 0.4], 0)
       .add(ball(0.03, 8, 6), 0xff8f86, [0.118, 0.115, 0.2], [0, 0, 0], [1, 0.7, 0.4], 0)

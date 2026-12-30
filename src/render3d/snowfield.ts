@@ -3,7 +3,8 @@
 // with only the pillars near the camera, so the cost does not grow with the map.
 import * as THREE from 'three';
 import type { LevelData } from '../contracts';
-import { clamp01, ease, hash } from './kit';
+import { biomeSnowTint, type BiomeDef } from '../content/biomes';
+import { clamp01, ease, hash, rimMaterial } from './kit';
 
 const STEP_X = 0.4;
 const STEP_Z = 0.346;
@@ -47,16 +48,12 @@ interface Flying {
   readonly axis: THREE.Vector3;
 }
 
-function pillarGeometry(): THREE.BufferGeometry {
+function pillarGeometry(fine: boolean): THREE.BufferGeometry {
   const r = 0.2;
-  const profile = [
-    [0.2, 0],
-    [r * 1.02, FULL - 0.17],
-    [r * 0.93, FULL - 0.07],
-    [r * 0.6, FULL - 0.012],
-    [0, FULL],
-  ].map(([x, y]) => new THREE.Vector2(x, y));
-  const g = new THREE.LatheGeometry(profile, 9);
+  const outline = fine
+    ? [[0.2, 0], [r * 1.03, FULL - 0.2], [r * 1.01, FULL - 0.12], [r * 0.88, FULL - 0.055], [r * 0.6, FULL - 0.014], [0, FULL]]
+    : [[0.2, 0], [r * 1.02, FULL - 0.16], [r * 0.8, FULL - 0.04], [0, FULL]];
+  const g = new THREE.LatheGeometry(outline.map(([x, y]) => new THREE.Vector2(x, y)), fine ? 12 : 8);
   const p = g.getAttribute('position');
   const col = new Float32Array(p.count * 3);
   const c = new THREE.Color();
@@ -96,9 +93,15 @@ export class Snowfield {
   private readonly v = new THREE.Vector3();
   private readonly s = new THREE.Vector3();
 
-  constructor(level: LevelData) {
-    const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
-    this.mesh = new THREE.InstancedMesh(pillarGeometry(), mat, MAX_VISIBLE);
+  private readonly biome: BiomeDef;
+  private readonly tintColor = new THREE.Color();
+  /** Biome colour per tile and depth, worked out once. */
+  private readonly tints = new Map<number, readonly [number, number, number]>();
+
+  constructor(level: LevelData, biome: BiomeDef, isWater: (x: number, y: number) => boolean) {
+    this.biome = biome;
+    const mat = rimMaterial(0xe6f4ff, 0.5, 0.5);
+    this.mesh = new THREE.InstancedMesh(pillarGeometry(true), mat, MAX_VISIBLE);
     this.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MAX_VISIBLE * 3), 3);
     this.mesh.frustumCulled = false;
     this.mesh.castShadow = true;
@@ -120,6 +123,8 @@ export class Snowfield {
           // stands between the camera and the hero.
           scenery = ty >= level.height - 1 ? 0.42 : 1.22;
           if (ty < 1 && ch === undefined) scenery = 0.7;
+          // Open water carries on past the map edge, up to a far bank.
+          if (ch === undefined && ty >= -6 && isWater(jx, jz)) continue;
         } else continue;
         const p: Pillar = { x: jx, z: jz, tile, jitter: (hash(n + 0.71) - 0.5) * 0.2, tint: 0.9 + hash(n + 0.13) * 0.14, h: scenery, target: scenery, shake: 0 };
         if (scenery > 0) p.h = p.target = scenery + p.jitter;
@@ -192,11 +197,12 @@ export class Snowfield {
     const mats = this.mesh.instanceMatrix.array as Float32Array;
     const cols = (this.mesh.instanceColor as THREE.InstancedBufferAttribute).array as Float32Array;
     let n = 0;
-    const tint = (v: number, depth: number): void => {
+    const tint = (v: number, depth: number, tile: number): void => {
       const k = u.highContrast ? v * (1.05 - depth * 0.16) : v;
-      cols[n * 3] = k * 0.985;
-      cols[n * 3 + 1] = k;
-      cols[n * 3 + 2] = Math.min(1.08, k * 1.03);
+      const b = this.biomeTint(tile, depth);
+      cols[n * 3] = k * 0.985 * b[0];
+      cols[n * 3 + 1] = k * b[1];
+      cols[n * 3 + 2] = Math.min(1.08, k * 1.03) * b[2];
     };
     for (const f of this.flying) {
       if (n >= MAX_VISIBLE) break;
@@ -216,7 +222,7 @@ export class Snowfield {
       this.v.set(this.v.x + f.x, this.v.y + f.y, this.v.z + f.z);
       this.m.compose(this.v, this.q, this.s.setScalar(Math.max(0.001, s)));
       this.m.toArray(mats, n * 16);
-      tint(f.tint, 0);
+      tint(f.tint, 0, 0);
       n++;
     }
     if (this.flying.length > 0) this.flying = this.flying.filter((f) => f.t < FLY_SEC);
@@ -253,12 +259,29 @@ export class Snowfield {
       mats[o + 4] = lx; mats[o + 5] = 1; mats[o + 6] = lz; mats[o + 7] = 0;
       mats[o + 8] = 0; mats[o + 9] = 0; mats[o + 10] = 1; mats[o + 11] = 0;
       mats[o + 12] = p.x - lx * (FULL - h); mats[o + 13] = h - FULL; mats[o + 14] = p.z - lz * (FULL - h); mats[o + 15] = 1;
-      tint(p.tint, p.tile >= 0 ? (this.depth[p.tile] ?? 0) : 2);
+      tint(p.tint, p.tile >= 0 ? (this.depth[p.tile] ?? 0) : 2, Math.max(0, p.tile));
       n++;
     }
     this.mesh.count = n;
     this.mesh.instanceMatrix.needsUpdate = true;
     (this.mesh.instanceColor as THREE.InstancedBufferAttribute).needsUpdate = true;
+  }
+
+  private biomeTint(tile: number, depth: number): readonly [number, number, number] {
+    const key = tile * 4 + depth;
+    let c = this.tints.get(key);
+    if (!c) {
+      this.tintColor.setHex(biomeSnowTint(this.biome, tile, depth));
+      c = [this.tintColor.r, this.tintColor.g, this.tintColor.b];
+      this.tints.set(key, c);
+    }
+    return c;
+  }
+
+  /** Fewer triangles for slow devices. */
+  simplify(): void {
+    this.mesh.geometry.dispose();
+    this.mesh.geometry = pillarGeometry(false);
   }
 
   dispose(): void {

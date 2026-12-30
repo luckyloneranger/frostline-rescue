@@ -1,17 +1,20 @@
-// Real-time 3D view of a level (Level 1 and its daily variants). It reads immutable snapshots and
+// Real-time 3D view of every level. It reads immutable snapshots and
 // events exactly like the 2D scene and never changes the simulation; all motion here is dressing.
 import * as THREE from 'three';
-import type { LevelData, ResourceType, SimSnapshot, SurvivorSnapshot } from '../contracts';
+import type { LevelData, PadSnapshot, ResourceType, SimSnapshot, SurvivorSnapshot } from '../contracts';
 import { RESOURCE_TYPES } from '../contracts';
+import { biomeForLevel, DEFAULT_BIOME_ID, type BiomeDef } from '../content/biomes';
 import { createCueLedger } from '../game/cue-ledger';
 import type { RenderOptions } from '../render/game-scene';
 import { tk } from '../ui/strings';
-import { Flame, Particles, ProgressRing, Rope, Snowfall } from './effects';
+import { dotTexture, Flame, Footprints, Halo, haloTexture, Particles, ProgressRing, Rope, Snowfall } from './effects';
 import { Figure, HERO_OUTFIT, OUTFITS, SURVIVOR_OUTFITS, type Pose } from './figure';
-import { Ground } from './ground';
+import { Bridge, heaterModel, sledMesh } from './gear';
+import { Ground, type Warmth } from './ground';
+import { Hazards } from './hazards';
 import { box, clamp01, ease, hash, Kit, KIT_MATERIAL, popOut } from './kit';
 import { Labels } from './labels';
-import { boulder, building, campfire, debris, lanternString, pineGeometry, ropePost, signpost, snowman, STACK_STEP, supplyGeometry, tent, wreck } from './props';
+import { BEACON_HEIGHT, boat, boulder, building, campfire, debris, driftwoodGeometry, lanternString, pineGeometry, ropePost, signpost, snowman, STACK_STEP, supplyGeometry, tent, wreck } from './props';
 import { Snowfield } from './snowfield';
 
 /** Camera turn. Input is rotated by the same angle, so "up" always walks away from the viewer. */
@@ -30,11 +33,6 @@ export function screenToWorld(x: number, y: number): { x: number; y: number } {
   return { x: wx / m, y: wy / m };
 }
 
-/** Levels the 3D view fully supports: rope levels without the mechanics only the 2D view draws. */
-export function supports3d(level: LevelData): boolean {
-  return level.rope !== undefined && !level.sled && !level.heaters?.length && !level.portableHeaters?.length && !level.fragileIce?.length && !level.avalancheZones?.length;
-}
-
 interface Item {
   readonly mesh: THREE.Mesh;
   readonly from: THREE.Vector3;
@@ -51,18 +49,41 @@ interface Built {
   finished: boolean;
 }
 
-const SKY = { calm: 0xbcdcf6, storm: 0x5f7fa8 } as const;
+const SKIES = { tundra: { calm: 0xbcdcf6, storm: 0x4c6c9c }, coast: { calm: 0xb4dbe2, storm: 0x4a7688 } } as const;
+/** Distance the drawn sled trails behind the hero (tiles). */
+const SLED_BEHIND = 1.15;
 
 export class World3D {
   readonly canvas: HTMLCanvasElement;
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(FOV, 1, 1, 90);
-  private readonly sun = new THREE.DirectionalLight(0xfff1dc, 2.5);
-  private readonly sky = new THREE.HemisphereLight(0xd9ecff, 0x8fa9d6, 1.75);
-  private readonly fireLight = new THREE.PointLight(0xff8a35, 0, 13, 1.5);
-  private readonly fog = new THREE.Fog(SKY.calm, 20, 50);
-  private readonly bg = new THREE.Color(SKY.calm);
+  private readonly sun = new THREE.DirectionalLight(0xffedd2, 2.75);
+  private readonly sky = new THREE.HemisphereLight(0xd9ecff, 0x7f9fd8, 1.5);
+  private readonly fireLight = new THREE.PointLight(0xffa048, 0, 13, 1.5);
+  private readonly fog = new THREE.Fog(SKIES.tundra.calm, 20, 50);
+  private readonly bg = new THREE.Color(SKIES.tundra.calm);
+  private readonly biome: BiomeDef;
+  private readonly look: { readonly calm: number; readonly storm: number };
+  private readonly hazards = new Hazards();
+  private readonly prints = new Footprints();
+  private readonly dot = dotTexture();
+  private readonly haloTex = haloTexture();
+  private readonly fireHalo: Halo;
+  private readonly mouthHalo: Halo;
+  private readonly blobs: THREE.InstancedMesh;
+  private readonly mood = document.createElement('div');
+  private readonly bridges = new Map<string, Bridge>();
+  private readonly heaters = new Map<string, { group: THREE.Group; halo: Halo; heat: number }>();
+  private readonly holes = new Set<number>();
+  private groundSnow: readonly number[] | null = null;
+  private readonly sled = new THREE.Group();
+  private readonly sledLoad = new THREE.Group();
+  private sledBody: THREE.Mesh | null = null;
+  private sledSkin: string | null = null;
+  private towed = false;
+  private readonly beams: THREE.Mesh[] = [];
+  private readonly tentSpots: readonly (readonly [number, number])[];
   private readonly ground: Ground;
   private readonly snow: Snowfield;
   private readonly puffs = new Particles(false);
@@ -116,9 +137,18 @@ export class World3D {
     this.canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block';
     this.baseRatio = Math.min(2, window.devicePixelRatio || 1);
     this.renderer.setPixelRatio(this.baseRatio);
+    this.renderer.toneMapping = THREE.NeutralToneMapping;
+    this.renderer.toneMappingExposure = 1.04;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     parent.appendChild(this.canvas);
+    // Soft darkening toward the edges, turning to frost in a storm. A plain DOM layer, so it is cheap.
+    this.mood.setAttribute('aria-hidden', 'true');
+    this.mood.style.cssText = 'position:absolute;inset:0;pointer-events:none;z-index:3;background:radial-gradient(ellipse at 50% 45%,rgba(20,40,80,0) 58%,rgba(18,36,78,.34) 100%)';
+    const frost = document.createElement('div');
+    frost.style.cssText = 'position:absolute;inset:0;opacity:0;background:radial-gradient(ellipse at 50% 48%,rgba(226,244,255,0) 52%,rgba(226,244,255,.78) 108%)';
+    this.mood.appendChild(frost);
+    parent.appendChild(this.mood);
     this.labels = new Labels(parent);
     (window as unknown as { __frostlineLabels?: () => ReturnType<Labels['rects']> }).__frostlineLabels = () => this.labels.rects();
 
@@ -133,8 +163,17 @@ export class World3D {
     sc.near = 1;
     sc.far = 50;
 
-    this.ground = new Ground(level.width, level.height);
-    this.snow = new Snowfield(level);
+    this.tentSpots = this.findTentSpots();
+    this.biome = biomeForLevel(level);
+    this.look = this.biome.id === DEFAULT_BIOME_ID ? SKIES.tundra : SKIES.coast;
+    this.ground = new Ground(level, new THREE.Color(this.biome.groundTint).lerp(new THREE.Color(0xffffff), 0.45).getHex());
+    this.snow = new Snowfield(level, this.biome, (x, y) => this.ground.isWater(x, y));
+    this.fireHalo = new Halo(this.haloTex, 0xff8a35, 3.4, 0.55);
+    this.mouthHalo = new Halo(this.haloTex, 0xffb055, 1.5, 0.6);
+    const disc = new THREE.CircleGeometry(1, 16);
+    disc.rotateX(-Math.PI / 2);
+    this.blobs = new THREE.InstancedMesh(disc, new THREE.MeshBasicMaterial({ map: this.dot, color: 0x21406e, transparent: true, opacity: 0.42, depthWrite: false }), 12);
+    this.blobs.frustumCulled = false;
     this.hero = new Figure(HERO_OUTFIT, true);
     this.hero.root.scale.setScalar(HERO_SCALE);
     this.geo = { wood: supplyGeometry('wood'), coal: supplyGeometry('coal'), food: supplyGeometry('food'), scrap: supplyGeometry('scrap') };
@@ -145,6 +184,7 @@ export class World3D {
     this.scene.add(
       this.sun, this.sun.target, this.sky, this.fireLight, this.ground.mesh, this.snow.mesh, this.hero.root,
       this.puffs.mesh, this.smoke.mesh, this.sparks.mesh, this.flakes.points, this.rope.mesh, this.fire.group, this.pit,
+      this.hazards.root, this.prints.mesh, this.blobs, this.fireHalo.sprite, this.mouthHalo.sprite,
     );
     this.addScenery();
     const measure = (): void => {
@@ -175,6 +215,16 @@ export class World3D {
       old.dispose();
       this.scene.add(this.hero.root);
     }
+    const skin = this.opts.cosmetics?.sled ?? null;
+    if (this.level.sled && (skin !== this.sledSkin || !this.sledBody)) {
+      this.sledSkin = skin;
+      if (this.sledBody) {
+        this.sledBody.geometry.dispose();
+        this.sled.remove(this.sledBody);
+      }
+      this.sledBody = sledMesh(skin);
+      this.sled.add(this.sledBody);
+    }
     const camp = this.opts.cosmetics?.camp ?? null;
     if (camp !== this.decoKey) {
       this.decoKey = camp;
@@ -196,6 +246,26 @@ export class World3D {
         case 'SnowDepthReduced':
           this.digUntil = this.time + 0.35;
           if (particles) this.puffs.burst(e.x + 0.5, 0.4, e.y + 0.5, { count: 5, color: 0xffffff, speed: 2.1, up: 2.6, size: 0.1, life: 0.55, spread: 0.4 });
+          break;
+        case 'IceStageChanged':
+          this.shake = Math.max(this.shake, e.stage === 'broken' ? 0.3 : 0.1);
+          if (particles) this.puffs.burst(e.x + 0.5, 0.1, e.y + 0.5, { count: e.stage === 'broken' ? 22 : 7, color: e.stage === 'broken' ? 0x9fdcf4 : 0xe6f7ff, speed: 2, up: e.stage === 'broken' ? 4.6 : 2, size: 0.09, life: 0.7, spread: 0.5 });
+          break;
+        case 'AvalancheWarning':
+          this.shake = 0.22;
+          break;
+        case 'AvalancheFell': {
+          const a = s.hazards?.avalanches.find((q) => q.id === e.hazardId);
+          if (a) this.hazards.fall(a, s.width, particles && !this.opts.reducedMotion);
+          this.shake = 0.5;
+          break;
+        }
+        case 'SledAttached':
+        case 'PortableHeaterPicked':
+          this.confetti(s.player.position.x, 1, s.player.position.y, 12);
+          break;
+        case 'PortableHeaterPlaced':
+          if (particles) this.sparks.burst(e.x, 0.8, e.y, { count: 14, color: 0xffb03a, speed: 1.4, up: 3.2, size: 0.05, life: 0.8, gravity: 2 });
           break;
         case 'SnowRoped': {
           for (const t of e.tiles) this.roped.add(t.y * s.width + t.x);
@@ -258,12 +328,14 @@ export class World3D {
     const motion = !this.opts.reducedMotion;
     const px = this.lerp(this.prev?.player.position.x, s.player.position.x, alpha);
     const pz = this.lerp(this.prev?.player.position.y, s.player.position.y, alpha);
+    this.syncGround(s);
     this.snow.sync(s.snow, this.roped, px, pz, motion && !this.opts.reducedParticles);
     this.roped.clear();
 
     this.updateHero(s, px, pz, adt, motion);
     this.updateFolk(s, alpha, adt, motion);
     this.updateCamp(s, adt, motion);
+    this.updateGear(s, px, pz, adt, motion);
     this.updateNodes(s, adt);
     this.updateItems(adt);
     this.updateRope(s);
@@ -274,7 +346,7 @@ export class World3D {
       ...this.viewArea(), highContrast: this.opts.highContrast === true,
     });
     this.puffs.update(adt);
-    this.smoke.update(adt);
+    this.smoke.update(adt, this.camera.quaternion);
     this.sparks.update(adt);
     this.updateLabels(s, adt);
     this.renderer.render(this.scene, this.camera);
@@ -297,6 +369,15 @@ export class World3D {
     this.flakes.dispose();
     this.rope.dispose();
     this.fire.dispose();
+    this.hazards.dispose();
+    this.prints.dispose();
+    this.fireHalo.dispose();
+    this.mouthHalo.dispose();
+    for (const h of this.heaters.values()) h.halo.dispose();
+    this.blobs.dispose();
+    this.dot.dispose();
+    this.haloTex.dispose();
+    this.mood.remove();
     this.scene.traverse((o) => {
       if (o instanceof THREE.Mesh) o.geometry.dispose();
     });
@@ -314,6 +395,8 @@ export class World3D {
     const plant = (x: number, z: number, s: number, k: number): void => {
       spots.push(m.clone().compose(new THREE.Vector3(x, 0, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), k * 6), new THREE.Vector3(s, s * (0.9 + k * 0.25), s)));
     };
+    const coast = this.biome.id !== DEFAULT_BIOME_ID;
+    const bridged = new Set(level.pads.flatMap((p) => (p.opensTiles ?? []).map((t) => `${t.x},${t.y}`)));
     for (let y = 0; y < level.height; y++) {
       for (let x = 0; x < level.width; x++) {
         const ch = level.collision[y]?.[x];
@@ -323,26 +406,22 @@ export class World3D {
           const b = boulder(x + y * 3.7);
           b.position.set(x + 0.5, 0, y + 0.5);
           this.scene.add(b);
-        } else if (ch === '#' && edge && k > 0.42 && y < level.height - 3) plant(x + (x === 0 ? 0.1 : 0.9), y + 0.5, 0.75 + k * 0.4, k);
-        else if (ch === 'x') {
+        } else if (ch === '#' && edge && k > (coast ? 0.8 : 0.42) && y < level.height - 3) plant(x + (x === 0 ? 0.1 : 0.9), y + 0.5, 0.75 + k * 0.4, k);
+        else if (ch === 'x' && !bridged.has(`${x},${y}`)) {
           const d = debris();
           d.position.set(x + 0.5, 0, y + 0.5);
           this.scene.add(d);
-        } else if (ch === '~') {
-          const ice = new Kit().add(box(1, 0.08, 1), k > 0.5 ? 0x9fdcf2 : 0x8fd0ec, [0, 0.0, 0]).mesh();
-          ice.castShadow = false;
-          ice.position.set(x + 0.5, 0, y + 0.5);
-          this.scene.add(ice);
         }
       }
     }
     // A forest beyond the walls and across the ice.
-    for (let i = 0; i < 90; i++) {
+    const open = this.ground.isWater(level.width / 2, -1);
+    for (let i = 0; i < (coast ? 45 : 90); i++) {
       const side = i % 3;
       const a = hash(i * 3.1);
       const b = hash(i * 7.7);
       const x = side === 0 ? -1.2 - a * 6 : side === 1 ? level.width + 1.2 + a * 6 : a * level.width;
-      const z = side === 2 ? -1.4 - b * 7 : b * (level.height - 3);
+      const z = side === 2 ? (open ? -7.5 - b * 4 : -1.4 - b * 7) : b * (level.height - 3);
       plant(x, z, 0.85 + hash(i) * 0.6, hash(i + 0.5));
     }
     const pines = new THREE.InstancedMesh(pineGeometry(), KIT_MATERIAL, spots.length);
@@ -351,6 +430,42 @@ export class World3D {
     pines.receiveShadow = true;
     pines.frustumCulled = false;
     this.scene.add(pines);
+    if (coast) {
+      const logs = new THREE.InstancedMesh(driftwoodGeometry(), KIT_MATERIAL, 14);
+      for (let i = 0; i < 14; i++) {
+        const left = i % 2 === 0;
+        const x = left ? -0.2 - hash(i * 2.3) * 1.6 : level.width + 0.2 + hash(i * 2.3) * 1.6;
+        logs.setMatrixAt(i, m.compose(new THREE.Vector3(x, 1.16, 1 + hash(i * 4.1) * (level.height - 4)), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), hash(i) * 6), new THREE.Vector3().setScalar(0.8 + hash(i * 3) * 0.4)));
+      }
+      logs.castShadow = true;
+      logs.frustumCulled = false;
+      this.scene.add(logs);
+      const b = boat();
+      b.position.set(level.width * 0.68, 0.2, -1.5);
+      b.rotation.set(0.04, 1.2, 0.07);
+      this.scene.add(b);
+    }
+    if (open) {
+      // Ice floes out on the open water.
+      const floes = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.6, 0.54, 0.12, 7), new THREE.MeshLambertMaterial({ color: 0xeaf7ff, flatShading: true }), 22);
+      for (let i = 0; i < 22; i++) {
+        const z = -0.4 - hash(i * 5.9) * 5;
+        const k = 0.5 + hash(i * 1.9) * 0.9;
+        floes.setMatrixAt(i, m.compose(new THREE.Vector3(-3 + hash(i * 7.3) * (level.width + 6), 0.03, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), i), new THREE.Vector3(k * 1.2, 1, k * 0.8)));
+      }
+      floes.frustumCulled = false;
+      floes.receiveShadow = true;
+      this.scene.add(floes);
+    }
+    for (const p of level.pads) if (p.opensTiles?.length) {
+      const b = new Bridge(p);
+      this.bridges.set(p.id, b);
+      this.scene.add(b.group);
+    }
+    if (level.sled) {
+      this.sled.add(this.sledLoad);
+      this.scene.add(this.sled);
+    }
     if (level.rope) {
       const post = ropePost();
       post.position.set(level.rope.x, 0, level.rope.y);
@@ -383,6 +498,10 @@ export class World3D {
     this.snow.snap(s.snow);
     this.puffs.clear();
     this.smoke.clear();
+    this.prints.clear();
+    this.hazards.clear();
+    this.groundSnow = null;
+    this.towed = s.sled?.attached === true;
     this.sparks.clear();
     for (const i of this.items) this.scene.remove(i.mesh);
     this.items = [];
@@ -397,6 +516,22 @@ export class World3D {
     this.winT = 0;
     this.started = false;
     this.ledger.reset();
+  }
+
+  /** The tile map only changes when snow or ice does. */
+  private syncGround(s: SimSnapshot): void {
+    const was = this.groundSnow;
+    let changed = was === null || s.snow.some((d, i) => d > 0 !== (was[i] ?? 0) > 0);
+    for (const i of s.hazards?.ice ?? []) {
+      const at = Math.floor(i.position.y) * s.width + Math.floor(i.position.x);
+      if ((i.stage === 'broken') === this.holes.has(at)) continue;
+      if (i.stage === 'broken') this.holes.add(at);
+      else this.holes.delete(at);
+      changed = true;
+    }
+    if (!changed) return;
+    this.groundSnow = s.snow;
+    this.ground.setTiles(s.snow, this.holes);
   }
 
   private drop(o: THREE.Object3D): void {
@@ -426,12 +561,25 @@ export class World3D {
     h.frost = p.collapsed ? 1 : clamp01((35 - p.condition) / 35);
     if (!p.collapsed) h.face(p.facing.x, p.facing.y, dt);
     const speed = p.moving ? (inSnow ? 1.5 : 3) : 0;
-    h.update(dt, speed, clamp01(this.stack.length / 8), motion);
+    const towed = s.sled?.attached === true;
+    const fresh = !inSnow && !p.collapsed && Math.hypot(x - s.camp.position.x, z - s.camp.position.y) > this.radius - 0.3;
+    if (p.moving) this.prints.step(x, z, Math.atan2(p.facing.x, p.facing.y), fresh);
+    h.update(dt, speed, towed ? 0 : clamp01(this.stack.length / 8), motion);
+    if (towed !== this.towed) {
+      this.towed = towed;
+      for (const it of this.stack) this.packRoot().add(it.mesh);
+    }
     let y = 0;
+    const rows = [0, 0, 0];
     this.stack.forEach((it, i) => {
       it.pop = Math.min(1, it.pop + dt * 5);
       it.mesh.scale.setScalar(Math.max(0.01, popOut(it.pop)) * 1.05);
-      it.mesh.position.set(0, ease(it.mesh.position.y, y, 18, dt), 0);
+      if (towed) {
+        // Three neat rows on the sled bed.
+        const c = i % 3;
+        it.mesh.position.set(0, ease(it.mesh.position.y, 0.36 + rows[c]!, 18, dt), (c - 1) * 0.32 - 0.03);
+        rows[c] = rows[c]! + STACK_STEP[it.r];
+      } else it.mesh.position.set(0, ease(it.mesh.position.y, y, 18, dt), 0);
       it.mesh.rotation.y = (hash(i + 2) - 0.5) * 0.25;
       y += STACK_STEP[it.r];
     });
@@ -447,9 +595,13 @@ export class World3D {
   private pushStack(r: ResourceType, pop: number): void {
     const mesh = new THREE.Mesh(this.geo[r], KIT_MATERIAL);
     mesh.castShadow = true;
-    mesh.position.y = this.stack.reduce((a, b) => a + STACK_STEP[b.r], 0);
-    this.hero.pack.add(mesh);
+    mesh.position.y = this.stack.reduce((a, b) => a + STACK_STEP[b.r], 0) * (this.towed ? 0.34 : 1);
+    this.packRoot().add(mesh);
     this.stack.push({ r, mesh, pop });
+  }
+
+  private packRoot(): THREE.Object3D {
+    return this.towed ? this.sledLoad : this.hero.pack;
   }
 
   private clearStack(): void {
@@ -468,7 +620,7 @@ export class World3D {
   private collect(r: ResourceType, amount: number, x: number, z: number): void {
     for (let i = 0; i < amount; i++) {
       const up = (this.stack.length + i) * 0.14;
-      this.fly(r, new THREE.Vector3(x + (hash(i) - 0.5) * 0.4, 0.3, z + (hash(i + 5) - 0.5) * 0.4), () => this.hero.packPoint(up, new THREE.Vector3()), i * 0.07, () => {
+      this.fly(r, new THREE.Vector3(x + (hash(i) - 0.5) * 0.4, 0.3, z + (hash(i + 5) - 0.5) * 0.4), () => (this.towed ? this.sled.localToWorld(new THREE.Vector3(0, 0.5, 0)) : this.hero.packPoint(up, new THREE.Vector3())), i * 0.07, () => {
         // Goods may already be handed in by the time the last one lands.
         const held = this.curr?.player.inventory[r] ?? 0;
         if (this.stack.filter((s) => s.r === r).length < held) this.pushStack(r, 0);
@@ -570,7 +722,7 @@ export class World3D {
     });
     // One tent per person brought home, so the camp visibly grows.
     const home = s.survivors.filter((v) => v.status === 'resting' || v.status === 'worker').length;
-    const spots = [[-5.5, -1.1], [4.7, -1.2], [-5.4, 2.6], [5, 2.8]] as const;
+    const spots = this.tentSpots;
     while (this.tents.length < Math.min(home, spots.length)) {
       const i = this.tents.length;
       const g = tent(i);
@@ -585,6 +737,22 @@ export class World3D {
       t.t = Math.min(1, t.t + dt * 2);
       t.group.scale.setScalar(Math.max(0.01, popOut(t.t)) * 1.1);
     }
+  }
+
+  /** Free ground round the camp for tents: clear of pads, gear, the rope post and walls. */
+  private findTentSpots(): (readonly [number, number])[] {
+    const { level } = this;
+    const taken = [...level.pads, ...(level.sled ? [level.sled] : []), ...(level.portableHeaters ?? []), ...(level.rope ? [level.rope] : [])];
+    const out: (readonly [number, number])[] = [];
+    const ring = [[-5.5, -1.1], [4.7, -1.2], [-5.4, 2.6], [5, 2.8], [-3.4, -2.4], [3.4, -2.6], [-6, 0.8], [6, 0.9], [-2.6, 3], [2.8, 3.1]] as const;
+    for (const [dx, dz] of ring) {
+      const x = level.camp.x + dx;
+      const z = level.camp.y + dz;
+      if (level.collision[Math.floor(z)]?.[Math.floor(x)] !== '.' || Number(level.snow[Math.floor(z)]?.[Math.floor(x)] ?? 1) > 0) continue;
+      if (x < 1.4 || x > level.width - 1.4 || taken.some((p) => Math.hypot(p.x - x, p.y - z) < 1.75)) continue;
+      out.push([dx, dz]);
+    }
+    return out.slice(0, 4);
   }
 
   /** Hidden survivors call for help once their authored signal is due (the 2D view shows smoke). */
@@ -605,25 +773,34 @@ export class World3D {
     const lit = c.buildings.furnace === 0 || c.fuel > 0;
     const fuel = c.buildings.furnace === 0 ? 0.7 : c.maxFuel > 0 ? clamp01(c.fuel / c.maxFuel) : 0;
     const heat = lit ? 0.6 + fuel * 0.4 : 0;
-    this.ground.set(c.position.x, c.position.y, this.radius, heat);
+    this.warmth.length = 0;
+    this.warmth.push({ x: c.position.x, z: c.position.y, radius: this.radius, heat });
     const flick = motion ? 1 + Math.sin(this.time * 11) * 0.05 + Math.sin(this.time * 17.3) * 0.04 : 1;
     this.fireLight.intensity = ease(this.fireLight.intensity, heat * (c.buildings.furnace > 0 ? 30 : 13) * (1 + this.storm * 0.7), 5, dt) * flick;
     const fpad = c.pads.find((p) => p.building === 'furnace' && p.level === 1);
     const pitGone = c.buildings.furnace > 0 || fpad?.state === 'building';
     this.pit.visible = !pitGone;
     this.fire.update(dt, pitGone ? 0 : 0.95, motion);
+    this.fireHalo.set(c.position.x, pitGone ? 1.1 : 0.55, c.position.y + 0.3, heat * (pitGone ? 1 : 0.8) * flick);
+    this.mouthHalo.set(c.position.x + Math.sin(VIEW_YAW) * 0.85, 0.72, c.position.y + Math.cos(VIEW_YAW) * 0.85, pitGone && c.buildings.furnace > 0 ? heat * flick : 0);
 
     for (const p of c.pads) {
       const v = this.pads.get(p.id);
       if (!v) continue;
+      const later = this.waiting(s, p);
       const active = p.state === 'affordable' || p.state === 'confirming';
-      v.mark.visible = p.state !== 'built' && p.state !== 'building';
+      v.mark.visible = p.state !== 'built' && p.state !== 'building' && !later;
       const mat = v.mark.material as THREE.MeshBasicMaterial;
       mat.color.setHex(p.state === 'locked' ? 0x7d93b5 : active ? 0x3ddc84 : 0xffffff);
       mat.opacity = p.state === 'locked' ? 0.5 : 1;
       v.mark.scale.setScalar(active && motion ? 1 + Math.sin(this.time * 6) * 0.05 : 1);
       v.ring.set(p.position.x, p.position.y, p.state === 'confirming' ? p.progress : null);
 
+      const bridge = this.bridges.get(p.id);
+      if (bridge) {
+        bridge.update(p.state === 'built' ? 1 : p.state === 'building' ? p.progress * 0.9 : 0, this.started ? dt : 10, motion);
+        continue;
+      }
       if (p.state !== 'building' && p.state !== 'built') continue;
       let b = this.built.get(p.id);
       if (!b) {
@@ -633,10 +810,11 @@ export class World3D {
         g.rotation.y = p.building === 'furnace' ? VIEW_YAW : p.position.x < c.position.x ? 0.55 : -0.2;
         g.userData.scale = g.scale.x;
         this.scene.add(g);
+        if (p.building === 'signalTower') this.addBeam(p.position.x, p.position.y);
         b = { group: g, t: p.state === 'built' && !this.started ? 1 : 0, finished: false };
         this.built.set(p.id, b);
         // An upgraded furnace replaces the previous one.
-        for (const q of c.pads) if (q.id !== p.id && q.building === p.building && q.level < p.level) {
+        for (const q of c.pads) if (q.id !== p.id && q.building === p.building && q.level < p.level && Math.hypot(q.position.x - p.position.x, q.position.y - p.position.y) < 1) {
           const old = this.built.get(q.id);
           if (old) old.group.visible = false;
         }
@@ -666,6 +844,85 @@ export class World3D {
     }
   }
   private smokeT = 0;
+
+  /** An upgrade that shares its spot with a building still to be built stays out of sight until it can be used. */
+  private waiting(s: SimSnapshot, p: PadSnapshot): boolean {
+    return s.camp.pads.some((q) => (q.state !== 'built' || p.state === 'locked') && q.level < p.level && q.building === p.building && q.position.x === p.position.x && q.position.y === p.position.y);
+  }
+  private readonly warmth: Warmth[] = [];
+
+  /** Sweeping light of the signal tower. */
+  private addBeam(x: number, z: number): void {
+    const g = new THREE.ConeGeometry(0.75, 5, 14, 1, true);
+    g.translate(0, -2.5, 0);
+    g.rotateZ(Math.PI / 2 + 0.16);
+    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xffe9a0, transparent: true, opacity: 0.1, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+    m.position.set(x, BEACON_HEIGHT, z);
+    this.beams.push(m);
+    this.scene.add(m);
+  }
+
+  // ------------------------------------------------------------------ sled, heaters, hazards
+
+  private updateGear(s: SimSnapshot, x: number, z: number, dt: number, motion: boolean): void {
+    const sl = s.sled;
+    if (sl) {
+      const g = this.sled;
+      if (sl.attached) {
+        const hx = Math.cos(sl.headingRad);
+        const hz = Math.sin(sl.headingRad);
+        const jump = g.position.distanceToSquared(this.v.set(x, 0, z)) > 9;
+        const k = jump ? 1e5 : 14;
+        g.position.set(ease(g.position.x, x - hx * SLED_BEHIND, k, dt), s.player.moving && motion ? Math.abs(Math.sin(this.time * 13)) * 0.02 : 0, ease(g.position.z, z - hz * SLED_BEHIND, k, dt));
+        g.rotation.y = Math.atan2(x - g.position.x, z - g.position.z);
+      } else {
+        g.position.set(sl.position.x, sl.available && motion ? Math.abs(Math.sin(this.time * 3)) * 0.05 : 0, sl.position.y);
+        g.rotation.y = 0.7;
+      }
+    }
+    const heat = (id: string, small: boolean, px: number, pz: number, y: number, radius: number, on: boolean): THREE.Group => {
+      let h = this.heaters.get(id);
+      if (!h) {
+        h = { group: heaterModel(small), halo: new Halo(this.haloTex, 0xff9a45, small ? 2.2 : 3, 0.6), heat: on ? 1 : 0 };
+        this.heaters.set(id, h);
+        this.scene.add(h.group, h.halo.sprite);
+      }
+      h.heat = ease(h.heat, on ? 1 : 0, 3, dt);
+      h.group.position.set(px, y, pz);
+      const glow = h.group.getObjectByName('glow');
+      if (glow) glow.visible = on;
+      h.halo.set(px, y + 0.75, pz + 0.2, h.heat * (motion ? 1 + Math.sin(this.time * 9 + px) * 0.06 : 1));
+      if (h.heat > 0.03) this.warmth.push({ x: px, z: pz, radius: radius * h.heat, heat: 0.75 * h.heat });
+      if (on && !this.opts.reducedParticles && hash(Math.floor(this.time * 8) + px) > 0.8) this.sparks.burst(px, y + 0.9, pz, { count: 1, color: 0xffb03a, speed: 0.4, up: 1.8, size: 0.035, life: 0.8, gravity: 0.5 });
+      return h.group;
+    };
+    for (const h of s.heaters ?? []) heat(h.id, false, h.position.x, h.position.y, 0, h.outerRadius, h.lit);
+    for (const h of s.portableHeaters ?? []) {
+      const held = h.status === 'carried';
+      const side = this.hero.root.rotation.y + Math.PI * 0.62;
+      const bob = h.status === 'available' && motion ? Math.abs(Math.sin(this.time * 3)) * 0.12 : 0;
+      const g = heat(h.id, true, held ? x + Math.sin(side) * 0.55 : h.position.x, held ? z + Math.cos(side) * 0.55 : h.position.y, held ? 0.38 : bob, h.outerRadius, h.status === 'placed');
+      g.visible = h.status !== 'locked';
+      g.scale.setScalar(held ? 0.62 : 0.78);
+    }
+    this.ground.setWarmth(this.warmth, motion ? this.time : 0);
+    for (const b of this.beams) b.rotation.y = motion ? this.time * 0.9 : 0.4;
+    for (const p of this.hazards.update(s.hazards, dt, motion)) this.puffs.burst(p.x, 0.3, p.z, { count: 7, color: 0xffffff, speed: 2.6, up: 3, size: 0.16, life: 0.7, spread: 0.3 });
+
+    // Soft contact shadows keep everyone planted even when real shadows are switched off.
+    let n = 0;
+    const blob = (bx: number, bz: number, r: number): void => {
+      if (n >= 12) return;
+      this.blobM.makeScale(r, 1, r).setPosition(bx, 0.016, bz);
+      this.blobs.setMatrixAt(n++, this.blobM);
+    };
+    blob(x, z, 0.5);
+    if (sl) blob(this.sled.position.x, this.sled.position.z, 0.75);
+    for (const f of this.folk.values()) if (f.fig.root.visible && f.fig.root.position.y < 0.2) blob(f.fig.root.position.x, f.fig.root.position.z, 0.45);
+    this.blobs.count = n;
+    this.blobs.instanceMatrix.needsUpdate = true;
+  }
+  private readonly blobM = new THREE.Matrix4();
 
   private updateNodes(s: SimSnapshot, dt: number): void {
     for (const r of s.resources) {
@@ -749,12 +1006,14 @@ export class World3D {
     const target = w.stage === 'blizzard' ? 1 : w.stage === 'forecast' ? 0.35 : 0;
     this.storm = ease(this.storm, target, 0.9, dt);
     const k = this.storm;
-    this.bg.setHex(SKY.calm).lerp(this.tmp.setHex(SKY.storm), k);
+    this.bg.setHex(this.look.calm).lerp(this.tmp.setHex(this.look.storm), k);
     this.fog.color.copy(this.bg);
-    this.sun.intensity = 2.5 - k * 1.75;
-    this.sun.color.setHex(0xfff1dc).lerp(this.tmp.setHex(0x9fbdf0), k);
-    this.sky.intensity = 1.75 - k * 0.65;
-    this.flakes.update(dt, this.opts.reducedParticles ? 0 : 0.07 + k * 0.93, this.focus.x, this.focus.z, motion);
+    this.sun.intensity = 2.75 - k * 2.15;
+    this.sun.color.setHex(0xffedd2).lerp(this.tmp.setHex(0x9fbdf0), k);
+    this.sky.intensity = 1.5 - k * 0.72;
+    const cold = clamp01((45 - s.player.condition) / 45);
+    (this.mood.firstElementChild as HTMLElement).style.opacity = this.opts.highContrast ? '0' : Math.max(k * 0.6, cold).toFixed(2);
+    this.flakes.update(dt, this.opts.reducedParticles ? 0 : (0.07 + k * 0.93) * Math.min(1, this.biome.weather.snowfallFactor), this.focus.x, this.focus.z, motion);
   }
   private readonly tmp = new THREE.Color();
 
@@ -811,7 +1070,9 @@ export class World3D {
       this.camera.position.y += Math.sin(this.time * 73) * a * 0.6;
     }
     this.fog.near = dist + 7 - this.storm * 7;
-    this.fog.far = dist + 30 - this.storm * 13;
+    const blind = 1 - (s.visibilityFactor ?? 1);
+    this.fog.near -= blind * 5;
+    this.fog.far = dist + 30 - this.storm * 13 - blind * 10;
     const r = this.viewRadius();
     const sc = this.sun.shadow.camera;
     if (sc.right !== r) {
@@ -845,12 +1106,22 @@ export class World3D {
       return;
     }
     for (const p of s.camp.pads) {
-      if (p.state === 'built') continue;
+      if (p.state === 'built' || this.waiting(s, p)) continue;
       const at = this.screen(p.position.x, p.building === 'furnace' ? 1.75 : 1.0, p.position.y);
       if (!at.ok) continue;
       if (p.state === 'locked') l.put(p.id, 'pad', tk('a11y.world.locked'), at.x, at.y, { state: 'locked' });
       else if (p.state === 'building' || p.state === 'confirming') l.put(p.id, 'pad', tk('a11y.world.building', { pct: `${Math.round(p.progress * 100)}%` }), at.x, at.y - 40, { state: p.state });
       else l.put(p.id, 'pad', '', at.x, at.y, { state: p.state, cost: p.cost, have: s.camp.storage });
+    }
+    for (const i of s.hazards?.ice ?? []) {
+      if (i.stage !== 'critical') continue;
+      const at = this.screen(i.position.x, 0.5, i.position.y);
+      if (at.ok) l.put(i.id, 'warn', '!', at.x, at.y);
+    }
+    for (const a of s.hazards?.avalanches ?? []) {
+      if (a.phase !== 'warning') continue;
+      const at = this.screen(a.rect.x + a.rect.width / 2, 0.6, a.rect.y + a.rect.height / 2);
+      if (at.ok) l.put(a.id, 'warn', `! ${Math.ceil(a.remainingSec)}`, at.x, at.y, { scale: this.opts.reducedMotion ? 1 : 1 + Math.sin(this.time * 9) * 0.08 });
     }
     for (const sv of s.survivors) {
       const calls = this.calling(s, sv) || sv.status === 'stranded' || sv.status === 'separated';
@@ -868,16 +1139,20 @@ export class World3D {
     l.end();
   }
 
-  /** Step quality down on slow devices: first resolution, then shadows. Never steps back up mid-level. */
+  /** Step quality down on slow devices: first resolution and snow detail, then shadows, then resolution again. Never steps back up mid-level. */
   private watchSpeed(dtMs: number): void {
     if (document.visibilityState === 'hidden') return;
     this.slow = this.slow * 0.96 + dtMs * 0.04;
-    if (this.time < 1.2 || this.slow < 26 || this.quality >= 3) return;
+    if (this.time < 1.2 || this.slow < 26 || this.quality >= 4) return;
     this.quality++;
     this.slow = 16;
-    if (this.quality === 1) this.renderer.setPixelRatio(Math.max(1, this.baseRatio * 0.7));
+    if (this.quality === 1) {
+      this.renderer.setPixelRatio(Math.max(1, this.baseRatio * 0.7));
+      this.snow.simplify();
+    }
     else if (this.quality === 2) this.renderer.setPixelRatio(Math.min(1, this.baseRatio));
-    else this.sun.castShadow = false;
+    else if (this.quality === 3) this.sun.castShadow = false;
+    else this.renderer.setPixelRatio(0.75);
     this.renderer.setSize(this.viewW, this.viewH, false);
   }
 

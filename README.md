@@ -84,7 +84,7 @@ Not run on the development machine: iOS sync and build, Android build. Store pub
 - `src/sim/` deterministic 20 Hz fixed-step simulation, zero Phaser/DOM/clock deps (enforced by `tests/unit/sim-purity.test.ts`)
 - `src/sim/systems/` per-owner system modules wired in spec order by `src/sim/systems/index.ts`
 - `src/game/`, `src/render/`, `src/input/` Phaser scene, view model, camera, input adapters
-- `src/render3d/` real-time three.js view, used for Level 1 (`supports3d`); every shape is generated in code. Other levels, and devices without WebGL, use the 2D scene
+- `src/render3d/` real-time three.js view of every level; every shape is generated in code. Devices without WebGL, and `?view=2d`, use the 2D scene
 - `src/ui/` HUD/menus; `src/content/` balance, `src/data/level1.ts` authored Level 1
 - `src/app/` bootstrap and fixed-step runner
 - `public/assets/` original art (`docs/asset-provenance.md`); `src/pwa/`, `public/sw.js`, `public/manifest.webmanifest` offline PWA

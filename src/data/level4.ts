@@ -91,6 +91,7 @@ export const LEVEL_4: LevelData = {
   ],
   playerSpawn: { x: 7.5, y: 22.5 },
   camp: { x: 7.5, y: 20.5 },
+  rope: { x: 7.5, y: 18.5 },
   entities: [
     { kind: 'clue', id: 'clue-campfire', x: 7.5, y: 20.5, clue: 'campfire' },
     { kind: 'clue', id: 'clue-signpost-ice', x: 5.5, y: 11.5, clue: 'signpost' },

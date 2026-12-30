@@ -71,7 +71,7 @@ describe('rope loops', () => {
   });
 
   it('levels without a rope have no rope state or snapshot', () => {
-    for (const level of LEVELS.filter((l) => !l.rope)) {
+    for (const { rope: _rope, ...level } of LEVELS) {
       const sim = newSim(level);
       for (let i = 0; i < 100; i++) sim.step([{ type: 'MOVE', x: 0, y: -1 }]);
       expect(sim.snapshot().rope).toBeUndefined();

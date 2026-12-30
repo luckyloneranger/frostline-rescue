@@ -92,6 +92,7 @@ export const LEVEL_2: LevelData = {
   ],
   playerSpawn: { x: 8.5, y: 23.5 },
   camp: { x: 8.5, y: 22.5 },
+  rope: { x: 8.5, y: 20.5 },
   entities: [
     // Camp and route clues (spec 5.4).
     { kind: 'clue', id: 'clue-campfire', x: 8.5, y: 22.5, clue: 'campfire' },

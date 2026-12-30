@@ -14,16 +14,18 @@ const CSS = `
 .fr3d-pad img{width:22px;height:22px;display:block}
 .fr3d-pad span{display:inline-flex;align-items:center;gap:3px}
 .fr3d-help{color:#ff3b30;font-size:21px;font-style:italic;-webkit-text-stroke:5px #fff;paint-order:stroke fill;letter-spacing:.5px}
+.fr3d-warn{color:#fff;background:#d92c20;border:3px solid #fff;border-radius:12px;font-size:22px;padding:4px 11px;box-shadow:0 3px 0 rgba(29,49,66,.4)}
 .fr3d-role{color:#fff;font-size:11px;background:rgba(29,49,66,.72);border-radius:8px;padding:3px 6px}
 .fr3d-gain{color:#fff;font-size:22px;-webkit-text-stroke:5px #1D3142;paint-order:stroke fill}
 .fr3d-gain img{width:22px;height:22px}
 `;
 
-export type LabelKind = 'pad' | 'help' | 'role' | 'gain';
+export type LabelKind = 'pad' | 'help' | 'warn' | 'role' | 'gain';
 
 interface Label {
   readonly el: HTMLDivElement;
   key: string;
+  kind: LabelKind;
   w: number;
   h: number;
   used: boolean;
@@ -53,10 +55,16 @@ export class Labels {
       const el = document.createElement('div');
       el.className = `fr3d-l fr3d-${kind}`;
       this.root.appendChild(el);
-      l = { el, key: '', w: 0, h: 0, used: true, rect: null };
+      l = { el, kind, key: '', w: 0, h: 0, used: true, rect: null };
       this.items.set(id, l);
     }
     l.used = true;
+    if (l.kind !== kind) {
+      // The same person goes from shouting for help to wearing a job tag.
+      l.kind = kind;
+      l.el.className = `fr3d-l fr3d-${kind}`;
+      l.key = '\0';
+    }
     const parts = opts.cost ? RESOURCE_TYPES.filter((r) => (opts.cost?.[r] ?? 0) > 0) : [];
     const count = (r: ResourceType): string => {
       const need = opts.cost?.[r] ?? 0;

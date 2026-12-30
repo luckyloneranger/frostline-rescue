@@ -31,9 +31,13 @@ export class Particles {
   private list: Particle[] = [];
   private readonly c = new THREE.Color();
   private seed = 1;
+  private readonly m4 = new THREE.Matrix4();
+  private readonly at = new THREE.Vector3();
+  private readonly sc = new THREE.Vector3();
   constructor(unlit: boolean, soft = false) {
-    const geo = new THREE.IcosahedronGeometry(1, 1);
-    const mat = unlit ? new THREE.MeshBasicMaterial() : new THREE.MeshLambertMaterial({ emissive: 0x33475c, transparent: true, opacity: soft ? 0.5 : 1, depthWrite: !soft });
+    const geo = soft ? new THREE.PlaneGeometry(2.6, 2.6) : new THREE.IcosahedronGeometry(1, 1);
+    const mat = soft ? new THREE.MeshBasicMaterial({ map: dotTexture(), transparent: true, opacity: 0.55, depthWrite: false })
+      : unlit ? new THREE.MeshBasicMaterial() : new THREE.MeshLambertMaterial({ emissive: 0x33475c });
     this.mesh = new THREE.InstancedMesh(geo, mat, MAX);
     this.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 3), 3);
     this.mesh.frustumCulled = false;
@@ -56,7 +60,8 @@ export class Particles {
       });
     }
   }
-  update(dt: number): void {
+  /** `facing` turns soft puffs toward the camera. */
+  update(dt: number, facing?: THREE.Quaternion): void {
     const m = this.mesh.instanceMatrix.array as Float32Array;
     const col = (this.mesh.instanceColor as THREE.InstancedBufferAttribute).array as Float32Array;
     let n = 0;
@@ -71,7 +76,10 @@ export class Particles {
       const s = (p.size + p.grow * p.t) * (k < 0.6 ? 1 : 1 - (k - 0.6) / 0.4);
       const o = n * 16;
       m.fill(0, o, o + 16);
-      m[o] = m[o + 5] = m[o + 10] = s;
+      if (facing) {
+        this.m4.compose(this.at.set(p.x, p.y, p.z), facing, this.sc.setScalar(Math.max(1e-4, s)));
+        this.m4.toArray(m, o);
+      } else m[o] = m[o + 5] = m[o + 10] = s;
       m[o + 12] = p.x; m[o + 13] = p.y; m[o + 14] = p.z; m[o + 15] = 1;
       col[n * 3] = p.r; col[n * 3 + 1] = p.gr; col[n * 3 + 2] = p.b;
       n++;
@@ -93,7 +101,7 @@ export class Particles {
 }
 
 /** Round soft dot used by the falling snow. */
-function dotTexture(): THREE.Texture {
+export function dotTexture(): THREE.Texture {
   const c = document.createElement('canvas');
   c.width = c.height = 32;
   const g = c.getContext('2d') as CanvasRenderingContext2D;
@@ -283,5 +291,86 @@ export class Flame {
       c.geometry.dispose();
       (c.material as THREE.Material).dispose();
     }
+  }
+}
+
+/** Soft additive halo for lamps, fires and windows. */
+export class Halo {
+  readonly sprite: THREE.Sprite;
+  private readonly mat: THREE.SpriteMaterial;
+  constructor(tex: THREE.Texture, color: number, private readonly size: number, private readonly alpha: number) {
+    this.mat = new THREE.SpriteMaterial({ map: tex, color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: alpha, fog: false });
+    this.sprite = new THREE.Sprite(this.mat);
+  }
+  set(x: number, y: number, z: number, k: number): void {
+    this.sprite.visible = k > 0.01;
+    this.sprite.position.set(x, y, z);
+    this.sprite.scale.setScalar(this.size * (0.75 + k * 0.25));
+    this.mat.opacity = this.alpha * k;
+  }
+  dispose(): void {
+    this.mat.dispose();
+  }
+}
+
+/** Very soft falloff, so halos never show an edge. */
+export function haloTexture(): THREE.Texture {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d') as CanvasRenderingContext2D;
+  const r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  for (const [k, a] of [[0, 1], [0.15, 0.62], [0.35, 0.28], [0.6, 0.09], [1, 0]] as const) r.addColorStop(k, `rgba(255,255,255,${a})`);
+  g.fillStyle = r;
+  g.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(c);
+}
+
+const PRINTS = 90;
+
+/** Footprints the hero leaves in fresh snow; the oldest fade away. */
+export class Footprints {
+  readonly mesh: THREE.InstancedMesh;
+  private n = 0;
+  private side = 1;
+  private lx = 0;
+  private lz = 0;
+  private readonly m = new THREE.Matrix4();
+  private readonly q = new THREE.Quaternion();
+  private readonly up = new THREE.Vector3(0, 1, 0);
+  private readonly spots: { x: number; z: number; yaw: number }[] = [];
+  constructor() {
+    const g = new THREE.CircleGeometry(1, 10);
+    g.rotateX(-Math.PI / 2);
+    this.mesh = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ color: 0x6f93c4, transparent: true, opacity: 0.34, depthWrite: false }), PRINTS);
+    this.mesh.frustumCulled = false;
+    this.mesh.count = 0;
+  }
+  step(x: number, z: number, yaw: number, soft: boolean): void {
+    if (Math.hypot(x - this.lx, z - this.lz) < 0.34) return;
+    this.lx = x;
+    this.lz = z;
+    this.side = -this.side;
+    if (!soft) return;
+    this.spots[this.n % PRINTS] = { x: x + Math.cos(yaw) * 0.12 * this.side, z: z - Math.sin(yaw) * 0.12 * this.side, yaw };
+    this.n++;
+    const count = this.spots.length;
+    this.spots.forEach((s, i) => {
+      const age = (this.n - 1 - i + PRINTS) % PRINTS;
+      const k = Math.min(1, (PRINTS - age) / 25);
+      this.m.compose(new THREE.Vector3(s.x, 0.012, s.z), this.q.setFromAxisAngle(this.up, s.yaw), new THREE.Vector3(0.085 * k, 1, 0.14 * k));
+      this.mesh.setMatrixAt(i, this.m);
+    });
+    this.mesh.count = count;
+    this.mesh.instanceMatrix.needsUpdate = true;
+  }
+  clear(): void {
+    this.n = 0;
+    this.spots.length = 0;
+    this.mesh.count = 0;
+  }
+  dispose(): void {
+    this.mesh.geometry.dispose();
+    (this.mesh.material as THREE.Material).dispose();
+    this.mesh.dispose();
   }
 }
