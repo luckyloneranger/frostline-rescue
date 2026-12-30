@@ -11,6 +11,7 @@ import { COAL_PILE } from '../sim/worker-jobs';
 import { tk } from '../ui/strings';
 import { dotTexture, Flame, Footprints, Halo, haloTexture, Particles, ProgressRing, Rope, Snowfall } from './effects';
 import { Figure, HERO_OUTFIT, OUTFITS, SURVIVOR_OUTFITS, type Pose } from './figure';
+import { FinaleView, isParty, RUN_SLED, seatOf } from './finale';
 import { Bridge, heaterModel, sledMesh } from './gear';
 import { Ground, type Warmth } from './ground';
 import { clearIce, Hazards, iceBlock } from './hazards';
@@ -60,6 +61,8 @@ interface Built {
 const SKIES = { tundra: { calm: 0xbcdcf6, storm: 0x4c6c9c }, coast: { calm: 0xb4dbe2, storm: 0x4a7688 } } as const;
 /** Distance the drawn sled trails behind the hero (tiles). */
 const SLED_BEHIND = 1.15;
+/** Most contact shadows drawn at once. */
+const BLOBS = 24;
 
 export class World3D {
   readonly canvas: HTMLCanvasElement;
@@ -74,6 +77,9 @@ export class World3D {
   private readonly biome: BiomeDef;
   private readonly look: { readonly calm: number; readonly storm: number };
   private readonly hazards = new Hazards();
+  private readonly finale: FinaleView | null;
+  /** How far each person has climbed onto the sled in the escape, 0..1, and where they jumped from. */
+  private readonly aboard = new Map<string, { k: number; x: number; z: number }>();
   private readonly prints = new Footprints();
   private readonly dot = dotTexture();
   private readonly haloTex = haloTexture();
@@ -190,7 +196,7 @@ export class World3D {
     this.mouthHalo = new Halo(this.haloTex, 0xffb055, 1.5, 0.6);
     const disc = new THREE.CircleGeometry(1, 16);
     disc.rotateX(-Math.PI / 2);
-    this.blobs = new THREE.InstancedMesh(disc, new THREE.MeshBasicMaterial({ map: this.dot, color: 0x21406e, transparent: true, opacity: 0.42, depthWrite: false }), 12);
+    this.blobs = new THREE.InstancedMesh(disc, new THREE.MeshBasicMaterial({ map: this.dot, color: 0x21406e, transparent: true, opacity: 0.42, depthWrite: false }), BLOBS);
     this.blobs.frustumCulled = false;
     this.hero = new Figure(HERO_OUTFIT, true);
     this.hero.root.scale.setScalar(HERO_SCALE);
@@ -204,6 +210,8 @@ export class World3D {
       this.puffs.mesh, this.smoke.mesh, this.sparks.mesh, this.flakes.points, this.rope.mesh, this.fire.group, this.pit,
       this.hazards.root, this.prints.mesh, this.blobs, this.fireHalo.sprite, this.mouthHalo.sprite,
     );
+    this.finale = level.finale ? new FinaleView(level, this.haloTex) : null;
+    if (this.finale) this.scene.add(this.finale.root);
     this.addScenery();
     const measure = (): void => {
       this.viewW = Math.max(1, parent.clientWidth);
@@ -363,11 +371,24 @@ export class World3D {
         case 'UpgradeChosen':
           this.confetti(s.player.position.x, 1.2, s.player.position.y, 18);
           break;
+        case 'FinaleStarted':
+          this.shake = e.kind === 'sled' ? 0.6 : 0.25;
+          break;
+        case 'FireRaided': {
+          const c = s.camp.position;
+          this.shake = Math.max(this.shake, 0.38);
+          this.gust = 0.8;
+          if (particles) {
+            this.sparks.burst(c.x, 1, c.y + 0.3, { count: 34, color: 0xffa63a, speed: 4.6, up: 5, size: 0.07, life: 1, gravity: 7, spread: 0.4 });
+            this.puffs.burst(c.x, 0.8, c.y, { count: 14, color: 0x3a3f47, speed: 4, up: 3.6, size: 0.1, life: 0.8, spread: 0.4 });
+          }
+          break;
+        }
         case 'BlizzardStarted':
           this.shake = 0.3;
           break;
         case 'LevelCompleted':
-          for (let i = 0; i < 6; i++) this.confetti(this.level.camp.x + (hash(i) - 0.5) * 6, 2, this.level.camp.y + (hash(i + 9) - 0.5) * 4, 16);
+          for (let i = 0; i < 6; i++) this.confetti(this.winSpot().x + (hash(i) - 0.5) * 6, 2, this.winSpot().y + (hash(i + 9) - 0.5) * 4, 16);
           break;
         default:
       }
@@ -397,6 +418,7 @@ export class World3D {
     this.updateWolves(s, alpha, adt, motion);
     this.updateCamp(s, adt, motion);
     this.updateGear(s, px, pz, adt, motion);
+    this.updateFinale(s, px, pz, adt, dt, motion);
     this.updateNodes(s, adt);
     this.updateItems(adt);
     this.updateRope(s);
@@ -434,6 +456,7 @@ export class World3D {
     this.rope.dispose();
     this.fire.dispose();
     this.hazards.dispose();
+    this.finale?.dispose();
     this.prints.dispose();
     this.fireHalo.dispose();
     this.mouthHalo.dispose();
@@ -587,6 +610,8 @@ export class World3D {
     this.smoke.clear();
     this.prints.clear();
     this.hazards.clear();
+    this.finale?.reset();
+    this.aboard.clear();
     this.groundSnow = null;
     this.towed = s.sled?.attached === true;
     this.sparks.clear();
@@ -654,8 +679,11 @@ export class World3D {
     const p = s.player;
     const inSnow = (s.snow[Math.floor(z) * s.width + Math.floor(x)] ?? 0) > 0;
     let pose: Pose = 'idle';
+    const riding = this.riding(s);
+    h.root.position.y = riding ? RUN_SLED.deck : 0;
     if (s.phase === 'won') pose = 'cheer';
     else if (p.collapsed) pose = 'down';
+    else if (riding) pose = 'ride';
     else if (p.moving) pose = this.time < this.digUntil || inSnow ? 'dig' : 'run';
     h.pose = pose;
     h.frost = p.collapsed ? 1 : clamp01((35 - p.condition) / 35);
@@ -663,7 +691,7 @@ export class World3D {
     const speed = this.heroAt.speed;
     const towed = s.sled?.attached === true;
     const fresh = !inSnow && !p.collapsed && Math.hypot(x - s.camp.position.x, z - s.camp.position.y) > this.radius - 0.3;
-    if (p.moving) this.prints.step(x, z, Math.atan2(p.facing.x, p.facing.y), fresh);
+    if (p.moving && !riding) this.prints.step(x, z, Math.atan2(p.facing.x, p.facing.y), fresh);
     h.update(dt, speed, towed ? 0 : clamp01(this.stack.length / 8), motion);
     if (towed !== this.towed) {
       this.towed = towed;
@@ -773,6 +801,81 @@ export class World3D {
     for (const c of [0xffc247, 0xff6a5c, 0x5fe0b4, 0x7fb8ff]) this.sparks.burst(x, y, z, { count: Math.ceil(n / 4), color: c, speed: 2.8, up: 5, size: 0.06, life: 1.1, gravity: 7 });
   }
 
+  // ------------------------------------------------------------------ endings
+
+  /** The escape: the hero drives the sled with everyone on it, also while they celebrate at the gate. */
+  private riding(s: SimSnapshot): boolean {
+    return s.finale?.kind === 'sled' && s.sled?.attached === true && (s.finale.active || s.phase === 'won');
+  }
+
+  /** Where the level is won: the gate after an escape, the fire otherwise. */
+  private winSpot(): { readonly x: number; readonly y: number } {
+    const f = this.level.finale;
+    return f?.kind === 'sled' ? f.exit : this.level.camp;
+  }
+
+  private updateFinale(s: SimSnapshot, x: number, z: number, dt: number, real: number, motion: boolean): void {
+    if (!this.finale) return;
+    if (this.riding(s)) this.seatCrew(s, dt);
+    const particles = !this.opts.reducedParticles;
+    this.finale.update(s, x, z, s.sled?.headingRad ?? 0, dt, real, motion, particles ? this.puffs : null, particles ? this.smoke : null);
+    const f = s.finale;
+    if (f?.kind === 'sled' && f.active && f.front !== null && motion) this.shake = Math.max(this.shake, 0.3 * clamp01(1 - (f.front - z) / 7));
+    // Models for the people and wolves still to come are built during the countdown, one a frame.
+    if (s.weather.stage !== 'forecast' || !this.level.finale) return;
+    const def = this.level.finale;
+    if (def.kind === 'wolves') {
+      const id = def.packs.flatMap((n, p) => Array.from({ length: n }, (_, i) => `raider-${p + 1}-${i + 1}`)).find((q) => !this.wolves.has(q));
+      if (id) this.wolfFor(id).root.visible = false;
+    } else {
+      const i = def.people.findIndex((_, n) => !this.folk.has(`finale-${n + 1}`));
+      if (i >= 0) this.personFor(`finale-${i + 1}`, s.survivors.length + i).fig.root.visible = false;
+    }
+  }
+
+  /** People sit in pairs behind the hero; whoever is picked up hops on in an arc. */
+  private seatCrew(s: SimSnapshot, dt: number): void {
+    this.sled.updateMatrixWorld();
+    let n = 0;
+    for (const sv of s.survivors) {
+      if (sv.status !== 'worker' && sv.status !== 'resting') continue;
+      const f = this.folk.get(sv.id);
+      const [side, along] = seatOf(n++);
+      if (!f) continue;
+      const root = f.fig.root;
+      let a = this.aboard.get(sv.id);
+      if (!a) {
+        const from = this.level.finale?.kind === 'sled' ? this.level.finale.people[Number(sv.id.replace('finale-', '')) - 1] : undefined;
+        this.aboard.set(sv.id, (a = isParty(sv) && from ? { k: 0, x: from.x, z: from.y } : { k: 1, x: 0, z: 0 }));
+      }
+      a.k = Math.min(1, a.k + dt * 2.6);
+      const at = this.sled.localToWorld(this.v.set(side, 0, along));
+      root.position.set(a.x + (at.x - a.x) * a.k, a.k * RUN_SLED.sit + Math.sin(a.k * Math.PI) * 0.9, a.z + (at.z - a.z) * a.k);
+      root.rotation.y = this.sled.rotation.y + (a.k < 1 ? 0 : side * 1.2);
+      f.fig.frost = 0;
+    }
+  }
+
+  private personFor(id: string, i: number): { fig: Figure; ice: THREE.Mesh | null } {
+    let f = this.folk.get(id);
+    if (!f) {
+      f = { fig: new Figure(SURVIVOR_OUTFITS[i % SURVIVOR_OUTFITS.length]!, false), ice: null };
+      f.fig.root.scale.setScalar(1.02);
+      this.folk.set(id, f);
+      this.scene.add(f.fig.root);
+    }
+    return f;
+  }
+
+  private wolfFor(id: string): Wolf {
+    let v = this.wolves.get(id);
+    if (!v) {
+      this.wolves.set(id, (v = new Wolf()));
+      this.scene.add(v.root);
+    }
+    return v;
+  }
+
   // ------------------------------------------------------------------ survivors
 
   private updateFolk(s: SimSnapshot, alpha: number, dt: number, motion: boolean): void {
@@ -789,13 +892,7 @@ export class World3D {
     this.meals = s.camp.meals;
     s.survivors.forEach((sv, i) => {
       const shown = sv.status !== 'hidden' || this.calling(s, sv);
-      let f = this.folk.get(sv.id);
-      if (!f) {
-        f = { fig: new Figure(SURVIVOR_OUTFITS[i % SURVIVOR_OUTFITS.length]!, false), ice: null };
-        f.fig.root.scale.setScalar(1.02);
-        this.folk.set(sv.id, f);
-        this.scene.add(f.fig.root);
-      }
+      const f = this.personFor(sv.id, i);
       const fig = f.fig;
       fig.root.visible = shown;
       const ringId = this.folkRings.get(sv.id) ?? new ProgressRing(0.62, 0xffb020);
@@ -819,6 +916,7 @@ export class World3D {
       const camp = this.level.camp;
       if (s.phase === 'won') pose = 'cheer';
       else if (sv.status === 'collapsed') pose = 'down';
+      else if (this.riding(s) && (sv.status === 'worker' || sv.status === 'resting')) pose = 'sit';
       else if (sv.status === 'hidden' || sv.status === 'stranded' || sv.status === 'separated') pose = 'help';
       else if (speed > 0.35) pose = 'run';
       else if (sv.work && sv.role && !sv.work.idle && sv.work.atSpot) {
@@ -837,7 +935,7 @@ export class World3D {
       else if (sv.status === 'resting' || sv.status === 'worker') fig.face(camp.x - x, camp.y - z + 0.01, dt, 7);
       else if (sv.status === 'warming' || sv.status === 'following') fig.face(s.player.position.x - x, s.player.position.y - z, dt, 7);
       else fig.face(Math.sin(VIEW_YAW), Math.cos(VIEW_YAW), dt, 7);
-      fig.setJob(sv.status === 'worker' ? sv.role : null);
+      fig.setJob(sv.status === 'worker' && pose !== 'sit' ? sv.role : null);
       this.setHeld(fig.hands, sv.role === 'stoker' ? (sv.work?.carrying ?? null) : null);
       this.setHeld(fig.pack, sv.role === 'gatherer' ? (sv.work?.carrying ?? null) : null);
       fig.update(ice ? 0 : dt, speed, 0, motion);
@@ -847,6 +945,11 @@ export class World3D {
         else this.puffs.burst(x + (at.x - x) * 0.45, 0.5, z + (at.y - z) * 0.45, { count: 3, color: 0xf0c58a, speed: 1.3, up: 2, size: 0.045, life: 0.45, spread: 0.08 });
       }
     });
+    // A retry can take back people who only turn up in the ending.
+    for (const [id, f] of this.folk) if (!s.survivors.some((v) => v.id === id)) {
+      f.fig.root.visible = false;
+      this.folkRings.get(id)?.set(0, 0, null);
+    }
     // One tent per person brought home, so the camp visibly grows.
     const home = s.survivors.filter((v) => v.status === 'resting' || v.status === 'worker').length;
     const spots = this.tentSpots;
@@ -926,11 +1029,7 @@ export class World3D {
 
   private updateWolves(s: SimSnapshot, alpha: number, dt: number, motion: boolean): void {
     for (const w of s.wolves ?? []) {
-      let v = this.wolves.get(w.id);
-      if (!v) {
-        this.wolves.set(w.id, (v = new Wolf()));
-        this.scene.add(v.root);
-      }
+      const v = this.wolfFor(w.id);
       const was = this.steps.prev?.wolves?.find((q) => q.id === w.id);
       v.update(w, this.steps.at(was?.position.x, w.position.x, alpha), this.steps.at(was?.position.y, w.position.y, alpha), dt, motion);
     }
@@ -1047,11 +1146,18 @@ export class World3D {
       if (sl.attached) {
         const hx = Math.cos(sl.headingRad);
         const hz = Math.sin(sl.headingRad);
+        const run = this.riding(s);
+        const back = run ? RUN_SLED.back : SLED_BEHIND;
+        if (run) g.scale.set(...RUN_SLED.scale);
+        else g.scale.setScalar(1);
+        this.sledLoad.visible = !run;
         const jump = g.position.distanceToSquared(this.v.set(x, 0, z)) > 9;
         const k = jump ? 1e5 : 14;
-        g.position.set(ease(g.position.x, x - hx * SLED_BEHIND, k, dt), s.player.moving && motion ? Math.abs(Math.sin(this.time * 13)) * 0.02 : 0, ease(g.position.z, z - hz * SLED_BEHIND, k, dt));
+        g.position.set(ease(g.position.x, x - hx * back, k, dt), s.player.moving && motion ? Math.abs(Math.sin(this.time * 13)) * 0.02 : 0, ease(g.position.z, z - hz * back, k, dt));
         g.rotation.y = Math.atan2(x - g.position.x, z - g.position.z);
       } else {
+        g.scale.setScalar(1);
+        this.sledLoad.visible = true;
         g.position.set(sl.position.x, sl.available && motion ? Math.abs(Math.sin(this.time * 3)) * 0.05 : 0, sl.position.y);
         g.rotation.y = 0.7;
       }
@@ -1088,7 +1194,7 @@ export class World3D {
     // Soft contact shadows keep everyone planted even when real shadows are switched off.
     let n = 0;
     const blob = (bx: number, bz: number, r: number): void => {
-      if (n >= 12) return;
+      if (n >= BLOBS) return;
       this.blobM.makeScale(r, 1, r).setPosition(bx, 0.016, bz);
       this.blobs.setMatrixAt(n++, this.blobM);
     };
@@ -1145,7 +1251,7 @@ export class World3D {
   private updateRope(s: SimSnapshot): void {
     const post = this.level.rope;
     const t = s.rope?.trail;
-    if (!post || !t || t.length < 4 || s.player.collapsed || s.phase === 'won') {
+    if (!post || !t || t.length < 4 || s.player.collapsed || s.phase === 'won' || this.riding(s)) {
       this.rope.mesh.visible = false;
       return;
     }
@@ -1183,7 +1289,10 @@ export class World3D {
 
   private updateWeather(s: SimSnapshot, dt: number, motion: boolean): void {
     const w = s.weather;
-    const target = w.stage === 'blizzard' ? 1 : w.stage === 'forecast' ? 0.35 : 0;
+    const f = s.finale;
+    // Endings other than the storm: dusk for the wolves, the storm closing in on the search, powder in the air for the escape.
+    const ending = !f ? 0 : f.kind === 'wolves' ? 0.62 : f.kind === 'sled' ? 0.45 : 0.2 + 0.75 * (1 - (f.secondsLeft ?? 0) / Math.max(1, f.seconds ?? 1));
+    const target = w.stage === 'blizzard' ? 1 : w.stage === 'finale' ? ending : w.stage === 'forecast' ? 0.35 : 0;
     this.storm = ease(this.storm, target, 0.9, dt);
     const k = this.storm;
     this.bg.setHex(this.look.calm).lerp(this.tmp.setHex(this.look.storm), k);
@@ -1229,8 +1338,8 @@ export class World3D {
     if (s.phase === 'won') this.winT = Math.min(1, this.winT + dt * 0.45);
     const win = this.winT * this.winT * (3 - 2 * this.winT);
     // Look a little ahead of the hero (up the screen), so there is more snow than ground in view.
-    const ax = x * (1 - win) + this.level.camp.x * win - Math.sin(VIEW_YAW) * 0.6;
-    const az = z * (1 - win) + this.level.camp.y * win - Math.cos(VIEW_YAW) * 0.6;
+    const ax = x * (1 - win) + this.winSpot().x * win - Math.sin(VIEW_YAW) * 0.6;
+    const az = z * (1 - win) + this.winSpot().y * win - Math.cos(VIEW_YAW) * 0.6;
     if (!this.started) {
       this.focus.set(ax, 0, az);
       this.started = true;
@@ -1280,10 +1389,62 @@ export class World3D {
     return { x: (this.v.x * 0.5 + 0.5) * this.viewW, y: (0.5 - this.v.y * 0.5) * this.viewH, ok: Math.abs(this.v.x) < 1.25 && Math.abs(this.v.y) < 1.2 && this.v.z < 1 };
   }
 
+  /** Points at something out of view: a label on the edge of the screen with an arrow, clear of the HUD. */
+  private pointer(id: string, kind: 'help' | 'warn' | 'pad', text: string, x: number, z: number, opts: { state?: string; scale?: number } = {}): void {
+    const dx = x - this.focus.x;
+    const dz = z - this.focus.z;
+    const c = Math.cos(VIEW_YAW);
+    const n = Math.sin(VIEW_YAW);
+    // Screen directions: right and down.
+    const right = dx * c - dz * n;
+    const down = dx * n + dz * c;
+    const halfW = this.viewW / 2 - 62;
+    const up = this.viewH / 2 - 205;
+    const low = this.viewH / 2 - 130;
+    const k = Math.min(halfW / Math.max(1e-3, Math.abs(right)), (down < 0 ? up : low) / Math.max(1e-3, Math.abs(down)));
+    const arrow = ['\u2192', '\u2198', '\u2193', '\u2199', '\u2190', '\u2196', '\u2191', '\u2197'][(Math.round(Math.atan2(down, right) / (Math.PI / 4)) + 8) % 8]!;
+    const px = this.viewW / 2 + right * k;
+    let py = this.viewH / 2 + down * k + 12;
+    // Several in the same direction are listed under each other.
+    for (const q of this.pointers) if (Math.abs(q.x - px) < 112 && Math.abs(q.y - py) < 34) py = q.y + 34;
+    this.pointers.push({ x: px, y: py });
+    this.labels.put(id, kind, `${text} ${arrow}`, px, py, opts);
+  }
+  private readonly pointers: { x: number; y: number }[] = [];
+
+  /** Inside the part of the screen the HUD leaves free. */
+  private inView(at: { x: number; y: number; ok: boolean }): boolean {
+    return at.ok && at.x > 10 && at.x < this.viewW - 10 && at.y > 70 && at.y < this.viewH - 40;
+  }
+
+  private finaleLabels(s: SimSnapshot): void {
+    const f = s.finale;
+    if (!f) return;
+    const l = this.labels;
+    const pulse = this.opts.reducedMotion ? 1 : 1 + Math.sin(this.time * 8) * 0.06;
+    if (f.waiting) {
+      const c = s.camp.position;
+      const at = this.screen(c.x, 2.4, c.y);
+      if (this.inView(at)) l.put('finale-camp', 'pad', pt('finale.sled.wait'), at.x, at.y, { state: 'affordable', scale: pulse });
+      else this.pointer('finale-camp', 'pad', pt('finale.sled.wait'), c.x, c.y, { state: 'affordable', scale: pulse });
+    }
+    if (f.exit && (f.active || s.weather.stage === 'forecast')) {
+      const at = this.screen(f.exit.x, 3, f.exit.y - 0.5);
+      if (this.inView(at)) l.put('finale-gate', 'pad', pt('finale.gate'), at.x, at.y, { state: 'affordable', scale: pulse });
+      else if (f.active) this.pointer('finale-gate', 'pad', pt('finale.gate'), f.exit.x, f.exit.y, { state: 'affordable', scale: pulse });
+    }
+    if (!f.active || f.kind !== 'wolves') return;
+    for (const w of s.wolves ?? []) {
+      if (w.mode === 'caught' || this.inView(this.screen(w.position.x, 0.6, w.position.y))) continue;
+      this.pointer(`${w.id}-far`, 'warn', '!', w.position.x, w.position.y);
+    }
+  }
+
   private updateLabels(s: SimSnapshot, dt: number): void {
     const l = this.labels;
     this.camera.updateMatrixWorld();
     l.begin();
+    this.pointers.length = 0;
     if (s.phase === 'won') {
       l.end();
       return;
@@ -1313,8 +1474,9 @@ export class World3D {
       const pulse = this.opts.reducedMotion ? 1 : 1 + Math.sin(this.time * 14) * 0.1;
       if (at.ok) l.put(w.id, says === '!' ? 'warn' : 'pad', says, at.x, at.y, { scale: pulse, ...(says === '!' ? {} : { state: 'affordable' }) });
     }
+    this.finaleLabels(s);
     // Coal thrown out by the storm is pointed out even past the edge of the screen: every second counts.
-    if (s.weather.stage === 'blizzard') {
+    if (s.weather.stage === 'blizzard' || s.finale?.active) {
       for (const r of s.resources) {
         if (r.remaining <= 0 || !r.id.startsWith('storm-')) continue;
         const at = this.screen(r.position.x, 0.9, r.position.y);
@@ -1326,8 +1488,10 @@ export class World3D {
       const ice = calls && sv.freeze?.frozen === true;
       const text = ice ? pt('world.frozen') : calls ? tk('world.helpShout') : sv.status === 'collapsed' ? tk('a11y.world.collapsed') : this.jobLabel(sv);
       if (!text) continue;
+      if (this.riding(s) && !calls) continue;
       const at = this.screen(sv.position.x, calls ? 2.1 : 1.65, sv.position.y);
-      if (at.ok) l.put(sv.id, calls ? 'help' : 'role', text, at.x, at.y, { ...(ice ? { state: 'ice' } : sv.work?.idle ? { state: 'idle' } : {}), ...(calls && sv.freeze && !ice ? { meter: sv.freeze.left } : {}), scale: calls && !ice && !this.opts.reducedMotion ? 1 + Math.sin(this.time * 7 + sv.position.x) * 0.07 : 1 });
+      if (calls && isParty(sv) && !this.inView(at)) this.pointer(sv.id, 'help', text, sv.position.x, sv.position.y);
+      else if (at.ok) l.put(sv.id, calls ? 'help' : 'role', text, at.x, at.y, { ...(ice ? { state: 'ice' } : sv.work?.idle ? { state: 'idle' } : {}), ...(calls && sv.freeze && !ice ? { meter: sv.freeze.left } : {}), scale: calls && !ice && !this.opts.reducedMotion ? 1 + Math.sin(this.time * 7 + sv.position.x) * 0.07 : 1 });
     }
     this.gains = this.gains.filter((g) => (g.t += dt) < 1.1);
     this.gains.forEach((g, i) => {

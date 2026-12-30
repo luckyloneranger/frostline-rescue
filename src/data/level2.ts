@@ -209,6 +209,8 @@ export const LEVEL_2: LevelData = {
     { id: 'wolf-bank', x: 13.5, y: 5.5, requires: ['pad-bridge'] },
   ],
   gusts: true,
+  // The pack that howled all day comes for the fire.
+  finale: { kind: 'wolves', packs: [1, 2], from: [{ x: 1.5, y: 14.5 }, { x: 14.5, y: 12.5 }, { x: 7.5, y: 12.5 }] },
   parSec: 390,
   // P1 optional sled (P1-6): parked in the cleared hollow west of the workshop, usable once
   // Workshop 1 is built. Off every mandatory path: no objective, pad or survivor depends on it,

@@ -20,6 +20,9 @@ export function playerLossPerSec(cold: ExposureBalance, stormLoss: number): numb
   return (stormLoss > 0 ? Math.max(stormLoss, cold.playerLossPerSec) * cold.stormFactor : cold.playerLossPerSec) * cold.playerLossFactor;
 }
 
+/** The sled run is on: everyone huddles under blankets, so the cold does not count. */
+export const escaping = (state: GameState, level: LevelData): boolean => state.weather.stage === 'finale' && level.finale?.kind === 'sled';
+
 /** Whether a survivor's authored signal prerequisite (if any) has been met. */
 export function survivorSignalReady(state: GameState, level: LevelData, survivorId: string): boolean {
   for (const e of level.entities) {
@@ -38,6 +41,7 @@ const waiting = (state: GameState, level: LevelData, s: SurvivorState): boolean 
   s.status === 'stranded' || s.status === 'warming' || (s.status === 'hidden' && survivorSignalReady(state, level, s.id));
 
 export function inWarmth(state: GameState, level: LevelData, balance: BalanceConfig, p: { x: number; y: number }): boolean {
+  if (escaping(state, level)) return true;
   if (Math.hypot(p.x - level.camp.x, p.y - level.camp.y) <= warmRadii(state, balance).outer || emberGlow(state, level, balance, p)) return true;
   return [...litHeaters(state, level, balance), ...activePortableHeaters(state, level, balance)].some((h) => Math.hypot(p.x - h.x, p.y - h.y) <= h.outer);
 }
@@ -106,7 +110,7 @@ function coalStillNeeded(state: GameState, level: LevelData, balance: BalanceCon
  */
 export function stepCoalSupply(state: GameState, ctx: SystemContext): void {
   const { level } = ctx;
-  if (state.camp.buildings.furnace < 1 || state.weather.stage === 'blizzard' || state.weather.stage === 'cleared') return;
+  if (state.camp.buildings.furnace < 1 || state.weather.stage === 'blizzard' || state.weather.stage === 'finale' || state.weather.stage === 'cleared') return;
   let left = (state.camp.storage.coal ?? 0) + (state.player.inventory.coal ?? 0);
   // A buried optional cache the player never found does not count.
   const optional = new Set(level.entities.flatMap((e) => (e.kind === 'resource' && !e.mandatory ? [e.id] : [])));

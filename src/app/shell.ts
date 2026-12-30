@@ -1,6 +1,6 @@
 // App shell state machine: title, settings, level select, loading, playing (spec 7.1, 7.3, 7.5, 11.9).
 // No DOM and no Phaser: the view and the game launcher are injected, so the flow is unit-testable.
-import type { Checkpoint } from '../contracts';
+import type { Checkpoint, FinaleKind } from '../contracts';
 import { pt } from '../content/product-strings';
 import {
   DEFAULT_PROFILE,
@@ -50,6 +50,8 @@ export interface LevelRow {
   readonly hasStars?: boolean;
   /** Additive (star goals): the time goal in seconds, for spelling the goals out. */
   readonly parSec?: number;
+  /** Additive (finales): how the level ends, when not in the storm. */
+  readonly finale?: FinaleKind;
 }
 
 export interface SettingsModel {
@@ -83,6 +85,7 @@ export interface ShellDeps {
   readonly levelHasSled?: (id: string) => boolean;
   /** Additive (star goals): the level's time goal in seconds; undefined on levels without stars. */
   readonly levelParSec?: (id: string) => number | undefined;
+  readonly levelFinale?: (id: string) => FinaleKind | undefined;
   readonly view: ShellView;
   /** Starts (or restarts) gameplay for a level. */
   readonly launch: (req: LaunchRequest) => void;
@@ -191,6 +194,7 @@ export function createShell(deps: ShellDeps): Shell {
           const record = profile.levels[id];
           const prev = i > 0 ? order[i - 1] : undefined;
           const parSec = deps.levelParSec?.(id);
+          const finale = deps.levelFinale?.(id);
           return {
             id,
             name: deps.levelName(id),
@@ -201,6 +205,7 @@ export function createShell(deps: ShellDeps): Shell {
             ...(prev !== undefined ? { previousName: deps.levelName(prev) } : {}),
             ...(deps.levelHasSled?.(id) ? { hasSled: true } : {}),
             ...(parSec !== undefined ? { hasStars: true, parSec } : {}),
+            ...(finale ? { finale } : {}),
           };
         }),
       );

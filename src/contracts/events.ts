@@ -10,6 +10,7 @@ import type {
   UpgradeId,
   WorkerRole,
 } from './common';
+import type { FinaleKind } from './level-schema';
 import type { ActionRejectReason, GameActionType } from './actions';
 
 interface EventBase {
@@ -48,6 +49,12 @@ export type DomainEvent = EventBase &
     | { readonly type: 'WolfCaught'; readonly wolfId: string }
     /** Additive (active blizzard): a gust blew the fire down; `entityId` is the coal that landed at (x, y), if any. */
     | { readonly type: 'GustHit'; readonly entityId: string | null; readonly x: number; readonly y: number }
+    /** Additive (finales): an ending other than the storm began, or was won. */
+    | { readonly type: 'FinaleStarted'; readonly kind: FinaleKind }
+    | { readonly type: 'FinaleWon'; readonly kind: FinaleKind }
+    /** Additive (wolf finale): another pack came out of the trees; a wolf reached the fire. */
+    | { readonly type: 'WolfPackArrived'; readonly count: number }
+    | { readonly type: 'FireRaided'; readonly wolfId: string }
     /** Additive (upgrade choice). */
     | { readonly type: 'UpgradeOffered'; readonly options: readonly UpgradeId[] }
     | { readonly type: 'UpgradeChosen'; readonly upgrade: UpgradeId }

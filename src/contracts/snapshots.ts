@@ -15,6 +15,7 @@ import type {
   WorkerRole,
 } from './common';
 import type { DomainEvent } from './events';
+import type { FinaleKind } from './level-schema';
 
 export interface PlayerSnapshot {
   readonly position: Vec2;
@@ -184,6 +185,23 @@ export interface ObjectiveSnapshot {
   readonly target: number;
 }
 
+export interface FinaleSnapshot {
+  readonly kind: FinaleKind;
+  /** Under way now. */
+  readonly active: boolean;
+  /** Sled: the countdown is over but the player has to come to the fire first. */
+  readonly waiting: boolean;
+  /** Wolves to rope, people to bring home or people to pick up, and how many are done. 0 before it starts. */
+  readonly total: number;
+  readonly done: number;
+  /** Rescue: seconds until the storm lands, and the full time. */
+  readonly secondsLeft: number | null;
+  readonly seconds: number | null;
+  /** Sled: the gate to reach, and the edge of the avalanche (everything with a larger y is buried). */
+  readonly exit: Vec2 | null;
+  readonly front: number | null;
+}
+
 export interface TutorialSnapshot {
   readonly activePromptIds: readonly string[];
   readonly completedPromptIds: readonly string[];
@@ -227,6 +245,8 @@ export interface SimSnapshot {
   readonly cold?: { readonly losing: boolean; readonly danger: boolean };
   /** Additive (levels with `upgrades`): what is owned, and the choice waiting for the player (null when none). */
   readonly upgrades?: { readonly owned: readonly UpgradeId[]; readonly offer: readonly UpgradeId[] | null };
+  /** Additive (finales): only for levels with an ending other than the storm. */
+  readonly finale?: FinaleSnapshot;
   /** Additive: wolves that are awake; omitted for levels without wolves. */
   readonly wolves?: readonly WolfSnapshot[];
 }

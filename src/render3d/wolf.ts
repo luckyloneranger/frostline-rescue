@@ -46,7 +46,9 @@ export class Wolf {
   private tie = 0;
   private started = false;
 
-  constructor() {
+  /** `tint` recolours the coat (sled dogs). */
+  constructor(tint = 0xffffff) {
+    this.material.color.setHex(tint);
     const mk = (parent: THREE.Object3D, kit: Kit): THREE.Mesh => {
       const m = kit.mesh(this.material);
       this.geos.push(m.geometry);

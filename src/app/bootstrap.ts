@@ -360,6 +360,7 @@ export function bootstrap(parent: HTMLElement): { shell: Shell } {
     order: LEVEL_ORDER,
     levelName: (id) => t(getLevel(id)?.nameKey ?? id),
     levelParSec: (id) => getLevel(id)?.parSec,
+    levelFinale: (id) => getLevel(id)?.finale?.kind,
     levelHasSled: (id) => getLevel(id)?.sled !== undefined,
     view: screens,
     launch,

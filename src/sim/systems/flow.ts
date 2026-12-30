@@ -4,6 +4,7 @@
 import { MAX_SNOW_DEPTH, type FailureReason, type ObjectiveDef } from '../../contracts';
 import { START_BLIZZARD_TARGET } from '../actions';
 import type { SimSystem, SystemContext } from '../context';
+import { finaleFailure } from '../finale';
 import { exposureOf } from '../exposure';
 import { activePortableHeaters } from '../portable-heater';
 import { litHeaters, requirementMet, warmRadii } from '../snapshot';
@@ -100,6 +101,7 @@ export function stepTimeline(state: GameState, ctx: SystemContext): void {
 
 function detectFailure(state: GameState, ctx: SystemContext): FailureReason | null {
   const { balance, level } = ctx;
+  if (state.weather.stage === 'finale') return finaleFailure(state, ctx);
   if (
     state.weather.stage === 'blizzard' &&
     state.camp.buildings.furnace > 0 &&

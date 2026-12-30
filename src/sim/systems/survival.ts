@@ -17,7 +17,8 @@
 import { START_BLIZZARD_TARGET } from '../actions';
 import type { SystemContext, SimSystem } from '../context';
 import type { GameState, MutVec2, SurvivorState } from '../state';
-import { emberGlow, exposureOf, playerLossPerSec, stepBlackout, stepCoalSupply, stepFreezing, warmHoldSec } from '../exposure';
+import { finaleWaits, startFinale } from '../finale';
+import { emberGlow, escaping, exposureOf, playerLossPerSec, stepBlackout, stepCoalSupply, stepFreezing, warmHoldSec } from '../exposure';
 import { activePortableHeaters } from '../portable-heater';
 import { campRadius, litHeaters, requirementMet, warmRadii } from '../snapshot';
 
@@ -43,6 +44,7 @@ const dist = (a: { x: number; y: number }, b: { x: number; y: number }): number 
 
 /** Which furnace zone a position is in (uses the shrinking radii from the snapshot helper). */
 export function zoneAt(state: GameState, ctx: SystemContext, pos: { x: number; y: number }): WarmZone {
+  if (escaping(state, ctx.level)) return 'outer';
   const { inner, outer } = warmRadii(state, ctx.balance);
   const d = dist(pos, ctx.level.camp);
   if ((inner > 0 && d <= inner) || emberGlow(state, ctx.level, ctx.balance, pos)) return 'inner';
@@ -390,12 +392,17 @@ export const stepWeather: SimSystem = (state, ctx) => {
       const early = ctx.actions.some((a) => a.type === 'CONTEXT_ACTION' && a.targetId === START_BLIZZARD_TARGET);
       if (w.ticksRemaining <= 1) {
         // The checkpoint was stored at the end of the previous tick; the finale starts now.
+        if (ctx.level.finale && ctx.balance.finale) {
+          startFinale(state, ctx);
+          break;
+        }
         w.stage = 'blizzard';
         w.ticksRemaining = ticksFor(def.blizzardSec, ctx.dt);
         state.phase = 'blizzard';
         ctx.emit({ type: 'BlizzardStarted', durationSec: def.blizzardSec });
         break;
       }
+      if (finaleWaits(state, ctx) && (early || w.ticksRemaining <= 2)) break; // the sled leaves from the fire
       if (early) w.ticksRemaining = 1;
       else if (state.tutorial.active.length === 0) w.ticksRemaining -= 1; // countdown pauses during tutorials
       if (w.ticksRemaining <= 1) ctx.requestCheckpoint();
@@ -416,6 +423,7 @@ export const stepWeather: SimSystem = (state, ctx) => {
       }
       break;
     }
+    case 'finale': // see finale.ts
     case 'cleared':
       break;
   }

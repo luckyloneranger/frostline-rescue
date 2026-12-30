@@ -15,6 +15,7 @@ import { portableHeaterAvailable, portableHeaterConfig, portableHeaterEntry, por
 import { sledAvailable, sledCapacityBonus, sledConfig, sledPosition } from './sled';
 import type { GameState } from './state';
 import { freezeView, playerExposed, warmHoldSec } from './exposure';
+import { finaleView } from './finale';
 import { wolvesView } from './wolves';
 import { upgradedBalance } from './upgrades';
 import { workerWork } from './worker-jobs';
@@ -125,6 +126,7 @@ export function buildSnapshot(
     return { id: def.id, building: def.building, level: def.level, position: { x: def.x, y: def.y }, cost: { ...def.cost }, state: st, progress };
   });
 
+  const finale = finaleView(state, level, balance);
   const objectives = level.objectives.map((def) => {
     const os = state.objectives.find((o) => o.id === def.id);
     const complete = os?.complete ?? false;
@@ -140,9 +142,13 @@ export function buildSnapshot(
       target = def.amount;
       progress = state.camp.storage[def.resource] ?? 0;
     }
+    if (def.type === 'survive-blizzard' && finale) {
+      if (finale.total > 0) target = finale.total;
+      progress = complete ? target : finale.done;
+    }
     return {
       id: def.id,
-      labelKey: def.labelKey,
+      labelKey: def.type === 'survive-blizzard' && finale ? `finale.${finale.kind}.goal` : def.labelKey,
       complete,
       available: def.prerequisites.every((id) => requirementMet(state, id)),
       progress: Math.min(progress, target),
@@ -213,7 +219,7 @@ export function buildSnapshot(
     events: events.map((e) => ({ ...e })),
   };
   // Additive Level 3 fields are attached only when the level uses them, so other snapshots are unchanged.
-  const extra: { heaters?: SimSnapshot['heaters']; visibilityFactor?: number; sled?: SimSnapshot['sled']; rope?: SimSnapshot['rope']; portableHeaters?: SimSnapshot['portableHeaters']; hazards?: SimSnapshot['hazards']; cold?: SimSnapshot['cold']; upgrades?: SimSnapshot['upgrades']; wolves?: SimSnapshot['wolves'] } = {};
+  const extra: { finale?: SimSnapshot['finale']; heaters?: SimSnapshot['heaters']; visibilityFactor?: number; sled?: SimSnapshot['sled']; rope?: SimSnapshot['rope']; portableHeaters?: SimSnapshot['portableHeaters']; hazards?: SimSnapshot['hazards']; cold?: SimSnapshot['cold']; upgrades?: SimSnapshot['upgrades']; wolves?: SimSnapshot['wolves'] } = {};
   if (level.heaters && level.heaters.length > 0) {
     const lvl1 = balance.furnace.levels[1];
     extra.heaters = level.heaters.map((h) => ({
@@ -274,6 +280,7 @@ export function buildSnapshot(
   if (cold) extra.cold = cold;
   const wolves = wolvesView(state, level);
   if (wolves) extra.wolves = wolves;
+  if (finale) extra.finale = finale;
   if (level.upgrades) {
     const offer = state.upgrades?.offer ?? [];
     extra.upgrades = { owned: [...(state.upgrades?.owned ?? [])], offer: offer.length > 0 ? [...offer] : null };

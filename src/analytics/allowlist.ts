@@ -34,7 +34,7 @@ export const ALLOWED_SETTING_KEYS: readonly string[] = [
   'analyticsOptIn',
 ];
 
-const FAILURE_REASONS: readonly FailureReason[] = ['furnace-out', 'all-collapsed', 'objective-lost'];
+const FAILURE_REASONS: readonly FailureReason[] = ['furnace-out', 'all-collapsed', 'objective-lost', 'pack-won', 'left-behind', 'swept'];
 const MILESTONES: readonly TelemetryMilestone[] = ['first-move', 'first-clear', 'first-rescue', 'first-build'];
 const INPUTS: readonly TelemetryInputType[] = ['touch', 'keyboard', 'pointer'];
 const TIERS: readonly TelemetryPerfTier[] = ['low', 'mid', 'high'];

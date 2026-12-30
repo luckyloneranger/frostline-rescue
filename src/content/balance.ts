@@ -43,5 +43,9 @@ export const DEFAULT_BALANCE: BalanceConfig = {
   // Constant cold: about 40 s outside on full warmth, and two to three minutes to reach someone calling for help.
   exposure: { playerLossPerSec: 2.5, stormFactor: 1.25, playerLossFactor: 1, strandedLossPerSec: 0.4, frozenHoldFactor: 3, blackoutSec: 2, wakeCondition: 40, chilledBelow: 35 },
   wolves: { sightRadius: 5, stalkSpeed: 1.6, crouchSec: 0.9, leapSpeed: 7, leapTiles: 3.4, dizzySec: 5, restSec: 5, biteLoss: 15 },
+  finale: {
+    startFuel: 0.9, runSpeed: 3.2, ringGap: 2.2, prowlSpeed: 0.9, prowlSec: 5.5, raidLoss: 0.085, windedSec: 4, packGapSec: 30,
+    headStartSec: 3.5, sledSpeed: 3.8, sledSnowSpeed: 2.7, sledTurnRate: 7, ploughRadius: 1.3,
+  },
   gusts: { firstSec: 4, everySec: 9, quietEndSec: 6, fuelLoss: 0.22 },
 };

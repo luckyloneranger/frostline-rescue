@@ -179,11 +179,24 @@ export interface LevelData {
   readonly wolves?: readonly WolfDef[];
   /** Additive (active blizzard): gusts blow the furnace down and drop coal out in the snow. */
   readonly gusts?: boolean;
+  /** Additive (finales): how the level ends instead of the storm. Absent means the storm. */
+  readonly finale?: FinaleDef;
   /** Additive (star goals): finish within this many seconds for the time star. Absent means no stars. */
   readonly parSec?: number;
   /** P2 additive (biomes): presentation biome id from `src/content/biomes.ts`. Render-only; absent means the default tundra. */
   readonly biome?: string;
 }
+
+/** Additive: the endings that replace the storm. */
+export type FinaleDef =
+  /** Packs run in from `from` and jump at the fire. Won once every wolf is roped, lost if the fire stays out. */
+  | { readonly kind: 'wolves'; readonly packs: readonly number[]; readonly from: readonly Vec2[] }
+  /** A lost party calls for help at `people`. Won when all are home, lost if the storm lands first. */
+  | { readonly kind: 'rescue'; readonly people: readonly Vec2[]; readonly seconds: number }
+  /** An avalanche sweeps up from below the camp and reaches `exit` after `seconds`. Won by driving the sled there with
+   *  everyone aboard: people waiting along the way at `people` jump on as it passes. Lost if it catches anyone. */
+  | { readonly kind: 'sled'; readonly exit: Vec2; readonly people: readonly Vec2[]; readonly seconds: number };
+export type FinaleKind = FinaleDef['kind'];
 
 export interface WolfDef extends Vec2 {
   readonly id: string;
@@ -255,6 +268,8 @@ export interface BalanceConfig {
   readonly exposure?: ExposureBalance;
   /** Additive: required only by levels that define `wolves`. */
   readonly wolves?: WolfBalance;
+  /** Additive: required only by levels that define `finale`. */
+  readonly finale?: FinaleBalance;
   /** Additive: required only by levels with `gusts`. */
   readonly gusts?: GustBalance;
 }
@@ -273,6 +288,30 @@ export interface WolfBalance {
   readonly restSec: number;
   /** Warmth the player loses to a bite. */
   readonly biteLoss: number;
+}
+
+export interface FinaleBalance {
+  /** Wolves: the crew stokes the fire up to at least this share of full before the pack comes. */
+  readonly startFuel: number;
+  readonly runSpeed: number;
+  /** How far outside the camp the wolves circle, how fast, and how long before one jumps at the fire. */
+  readonly ringGap: number;
+  readonly prowlSpeed: number;
+  readonly prowlSec: number;
+  /** Share of a full furnace each wolf that reaches the fire scatters; half of it can be picked up again. */
+  readonly raidLoss: number;
+  /** Rest after a raid: the moment to rope it. */
+  readonly windedSec: number;
+  /** The next pack comes after this long even if the last is not all roped. */
+  readonly packGapSec: number;
+  /** Sled: time before the avalanche reaches the camp. */
+  readonly headStartSec: number;
+  /** Sled speed on cleared ground and through snow (tiles per second), and how wide it ploughs. */
+  readonly sledSpeed: number;
+  readonly sledSnowSpeed: number;
+  /** Radians per second: a fast sled needs quicker steering than one being hauled. */
+  readonly sledTurnRate: number;
+  readonly ploughRadius: number;
 }
 
 export interface GustBalance {

@@ -119,6 +119,14 @@ export function cueForEvent(e: DomainEvent, snap: SimSnapshot): EffectCue | null
       return at('avalanche-warning', t, null, 'avalanche-warning', false, true);
     case 'AvalancheFell':
       return at('avalanche-fall', t, null, 'avalanche-fall', true, true);
+    case 'FinaleStarted':
+      return e.kind === 'sled' ? at('avalanche-fall', t, null, 'avalanche-fall', true, true) : at('forecast', t, null, 'blizzard-warning', false, true);
+    case 'WolfPackArrived':
+      return at('forecast', t, null, 'blizzard-warning', false, true);
+    case 'FireRaided':
+      return at('fuel-low', t, camp, 'warning', false, true);
+    case 'FinaleWon':
+      return at('blizzard-end', t, null, 'calm', false);
     case 'SnowDrifted':
       return at('snow-drift', t, null, 'wind');
     case 'LevelCompleted':

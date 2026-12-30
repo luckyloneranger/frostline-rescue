@@ -270,7 +270,7 @@ export function renderLevelMap(card: HTMLElement, rows: readonly LevelRow[], sta
     const body = mk('div', 'fr-level-body', panel);
     if (row.parSec !== undefined) {
       const goals = mk('div', 'fr-goals', body);
-      for (const g of starViews(0, row.record?.stars ?? 0, row.parSec)) {
+      for (const g of starViews(0, row.record?.stars ?? 0, row.parSec, row.finale)) {
         const line = mk('div', 'fr-goal', goals);
         line.setAttribute('data-earned', String(g.before));
         const star = mk('i', '', line, g.before ? '\u2605' : '\u2606');

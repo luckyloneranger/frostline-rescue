@@ -170,6 +170,8 @@ export const LEVEL_4: LevelData = {
     { id: 'wolf-shore', x: 12.5, y: 12.5, requires: ['pad-furnace-1'] },
   ],
   gusts: true,
+  // A lost fishing party, and a sea storm closing in.
+  finale: { kind: 'rescue', people: [{ x: 2.5, y: 11.5 }, { x: 12.5, y: 6.5 }, { x: 13.5, y: 11.5 }, { x: 10.5, y: 5.5 }], seconds: 45 },
   parSec: 300,
   portableHeaters: [{ id: 'heater-coast', x: 10.5, y: 21.5, requires: ['pad-furnace-2'], fuel: 4 }],
   fragileIce: [
