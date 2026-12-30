@@ -120,8 +120,8 @@ export function createSaveStore(opts: SaveStoreOptions): SaveStore {
 
   const removeSlots = async (storage: KeyValueStorage, kind: SaveKind): Promise<SaveResult> => {
     try {
-      await storage.remove(kind);
-      await storage.remove(kind + PREV);
+      // Both at once, so a save made right after this one can never land between them.
+      await Promise.all([storage.remove(kind), storage.remove(kind + PREV)]);
       return { ok: true };
     } catch (err) {
       return { ok: false, reason: classify(err) };

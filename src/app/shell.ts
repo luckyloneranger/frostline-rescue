@@ -238,7 +238,8 @@ export function createShell(deps: ShellDeps): Shell {
       profile = recordCompletion(profile, levelId, ticks, summary);
       run = null;
       await store.saveProfile(profile);
-      await store.clearRun();
+      // The win is safe now, so the victory buttons need not wait for the old run to be cleared away.
+      void store.clearRun();
       return completionOptions(profile, order, levelId);
     },
     async onCheckpointRetry(levelId) {

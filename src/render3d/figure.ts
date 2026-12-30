@@ -1,8 +1,9 @@
-// Jointed cartoon characters animated in code: run, shovel, shiver, wave for help, follow, warm up,
-// cheer and collapse. Limbs are separate meshes on pivots; every limb is one draw call.
+// Jointed characters animated in code: run, shovel, shiver, wave for help, follow, warm up, cheer and
+// collapse. Bodies are sculpted skins with knees and elbows; every limb section is one draw call.
 import * as THREE from 'three';
 import type { WorkerRole } from '../contracts';
-import { ball, box, capsule, clamp01, cyl, ease, Kit, rimMaterial, ring } from './kit';
+import { ball, box, clamp01, cyl, ease, furRing, hash, Kit, loft, paint, ring, sculpt, wobble } from './kit';
+import { surfaceMaterial } from './surfaces';
 
 export type Pose = 'idle' | 'run' | 'dig' | 'help' | 'warm' | 'work' | 'stir' | 'cheer' | 'down';
 
@@ -12,64 +13,272 @@ export interface Outfit {
   readonly trousers: number;
   readonly scarf: number;
   readonly mitts: number;
+  /** Who wears it. Left out: the hero's face. */
+  readonly skin?: number;
+  readonly hair?: number;
+  readonly beard?: 'full' | 'moustache';
+  readonly longHair?: boolean;
+  readonly hat?: 'hood' | 'beanie' | 'trapper';
 }
 
-export const HERO_OUTFIT: Outfit = { coat: 0xff8a1f, trim: 0x8a5a3a, trousers: 0x34507a, scarf: 0x18b7a6, mitts: 0xffc94d };
+export const HERO_OUTFIT: Outfit = { coat: 0xe8792a, trim: 0x9a7350, trousers: 0x3f5674, scarf: 0x1fa596, mitts: 0x8a5a38 };
 /** Colours for the equipped outfit cosmetics (keys from src/cosmetics/catalogue.ts). */
 export const OUTFITS: Readonly<Record<string, Outfit>> = {
-  'cos-outfit-glacier': { coat: 0x3aa0d8, trim: 0xf2fbff, trousers: 0x2d4a6b, scarf: 0xffffff, mitts: 0x9fe0ff },
-  'cos-outfit-aurora': { coat: 0x25b58a, trim: 0xe9ffe8, trousers: 0x3b3466, scarf: 0xb56cf0, mitts: 0x8ff0c4 },
-  'cos-outfit-midnight': { coat: 0x33336b, trim: 0xcfd6ff, trousers: 0x1d1d3a, scarf: 0xffb347, mitts: 0x7a7ad8 },
+  'cos-outfit-glacier': { coat: 0x3f97c8, trim: 0xeaf3f8, trousers: 0x35506e, scarf: 0xf4f4f2, mitts: 0x5b7f9c },
+  'cos-outfit-aurora': { coat: 0x2fa583, trim: 0xe4efe0, trousers: 0x443d6b, scarf: 0xa76bd8, mitts: 0x4d6e5c },
+  'cos-outfit-midnight': { coat: 0x3d3f74, trim: 0xc3c9e6, trousers: 0x2a2b48, scarf: 0xf0a746, mitts: 0x55568a },
 };
 export const SURVIVOR_OUTFITS: readonly Outfit[] = [
-  { coat: 0x7b5bd1, trim: 0xf4ecff, trousers: 0x3d3557, scarf: 0xffc94d, mitts: 0xe7dcff },
-  { coat: 0x2f9e6e, trim: 0xf1ffe9, trousers: 0x43382f, scarf: 0xff8a5c, mitts: 0xd8f5dc },
-  { coat: 0xd9437a, trim: 0xfff0f5, trousers: 0x3a3550, scarf: 0x6fd6ff, mitts: 0xffd6e4 },
-  { coat: 0xe0a021, trim: 0xfff7e0, trousers: 0x3f4a5e, scarf: 0x4a6fe0, mitts: 0xfff0c2 },
+  { coat: 0x7560b8, trim: 0xe9e1ee, trousers: 0x453e5a, scarf: 0xe8b84e, mitts: 0x9c86c8, skin: 0xe9b18c, hair: 0x6b3d24, longHair: true, hat: 'beanie' },
+  { coat: 0x3d8c66, trim: 0xb59a78, trousers: 0x4d4238, scarf: 0xe07b50, mitts: 0x7a5638, skin: 0xd99f78, hair: 0x5a3b26, beard: 'full', hat: 'trapper' },
+  { coat: 0xc24a72, trim: 0xf3e8e6, trousers: 0x423c56, scarf: 0x63bcdc, mitts: 0xe0a9ba, skin: 0xf1c09c, hair: 0xc98a45, longHair: true, hat: 'hood' },
+  { coat: 0xcf9a34, trim: 0xe9dec6, trousers: 0x48536a, scarf: 0x4c68b8, mitts: 0x6d5136, skin: 0xa8714c, hair: 0x2c211d, beard: 'moustache', hat: 'beanie' },
 ];
 
-const SKIN = 0xffc9a0;
-const BOOT = 0x4a3226;
-const INK = 0x2a1f2d;
+const SKIN = 0xeeb790;
+const HAIR = 0x5b3822;
+const BOOT = 0x5a3f2e;
+const INK = 0x2a2226;
+const LEATHER = 0x6b4630;
+const BRASS = 0xe0a850;
+const STEEL = 0xaab6c4;
+const shadeOf = (c: number, k: number): number => new THREE.Color(c).multiplyScalar(k).getHex();
 
 /** Hat and hand tool for each job, so a worker's role reads at a glance. */
 function jobHat(role: WorkerRole): Kit {
   const k = new Kit();
+  // Crown of a cap that fits the skull.
+  const cap = (h: number, r = 0.185): THREE.BufferGeometry => loft([[0.2, r, r * 1.06], [0.26, r * 1.02, r * 1.08], [0.2 + h * 0.7, r * 0.86, r * 0.92], [0.2 + h * 0.95, r * 0.45, r * 0.5], [0.2 + h, 0, 0]], 16, 2);
   switch (role) {
     case 'stoker': // leather cap with goggles pushed up
-      return k.add(ball(0.235, 14, 8), 0x5a3a2a, [0, 0.235, -0.04], [-0.2, 0, 0], [1.06, 0.85, 1.05])
-        .add(box(0.3, 0.03, 0.13), 0x452a1d, [0, 0.33, 0.2], [0.25, 0, 0])
-        .add(cyl(0.06, 0.06, 0.05, 10), 0xffb347, [-0.075, 0.395, 0.15], [1, 0, 0])
-        .add(cyl(0.06, 0.06, 0.05, 10), 0xffb347, [0.075, 0.395, 0.15], [1, 0, 0]);
-    case 'cook': // tall white hat
-      return k.add(cyl(0.2, 0.185, 0.17, 14), 0xffffff, [0, 0.42, -0.03], [-0.08, 0, 0], 1, 0.1)
-        .add(ball(0.17, 12, 8), 0xffffff, [-0.09, 0.56, -0.03]).add(ball(0.17, 12, 8), 0xffffff, [0.09, 0.56, -0.06])
-        .add(ball(0.16, 12, 8), 0xffffff, [0, 0.58, 0.05]);
-    case 'builder': // yellow hard hat
-      return k.add(ball(0.25, 14, 8), 0xffc21a, [0, 0.27, -0.03], [-0.12, 0, 0], [1.04, 0.85, 1.08])
-        .add(cyl(0.285, 0.285, 0.03, 16), 0xf0ad00, [0, 0.29, 0.015], [-0.12, 0, 0])
-        .add(box(0.06, 0.05, 0.42), 0xffe07a, [0, 0.475, -0.05], [-0.12, 0, 0]);
-    case 'gatherer': // green cap with a lamp
-      return k.add(ball(0.24, 14, 8), 0x3f8f4f, [0, 0.25, -0.04], [-0.15, 0, 0], [1.04, 0.85, 1.05])
-        .add(ring(0.215, 0.025, 18), 0x2c5e37, [0, 0.31, -0.02], [Math.PI / 2 - 0.2, 0, 0])
-        .add(ball(0.065, 10, 8), 0xfff2a8, [0, 0.34, 0.2], [0, 0, 0], 1, 0);
+      k.use('leather').add(cap(0.19), 0x6a4632, [0, 0, -0.01], [-0.06, 0, 0])
+        .add(sculpt(new THREE.CylinderGeometry(0.15, 0.17, 0.02, 18, 1), (p) => { p.z = p.z * 0.75 + 0.02; p.y -= Math.max(0, p.z) * 0.25; }), 0x55382a, [0, 0.25, 0.15])
+        .add(ring(0.192, 0.014, 20), INK, [0, 0.285, -0.005], [Math.PI / 2 - 0.12, 0, 0]);
+      goggles(k, 0.315, 0.165);
+      return k;
+    case 'cook': // tall pleated white hat
+      return k.use('cloth').add(cyl(0.18, 0.175, 0.13, 20), 0xf6f3ec, [0, 0.28, -0.01], [-0.06, 0, 0], 1, 0.05)
+        .add(loft([[0.33, 0.175, 0.175], [0.4, 0.23, 0.23], [0.5, 0.25, 0.24], [0.57, 0.17, 0.16], [0.59, 0, 0]], 24, 2, (a, t) => 1 + 0.07 * Math.sin(a * 9) * (1 - t * 0.6) + wobble(a, t * 3, 2) * 0.12), 0xffffff, [0.015, 0, -0.03], [-0.1, 0, -0.08], 1, 0.12);
+    case 'builder': // yellow hard hat with ridges and a lamp
+      return k.use('gloss').add(cap(0.21, 0.2), 0xf2b41c, [0, 0.015, -0.01], [-0.06, 0, 0])
+        .add(sculpt(new THREE.CylinderGeometry(0.235, 0.24, 0.018, 24, 1), (p) => { if (p.z > 0) p.z *= 1.2; }), 0xe0a010, [0, 0.225, -0.005], [-0.04, 0, 0])
+        .add(new THREE.TorusGeometry(0.196, 0.024, 6, 14, Math.PI), 0xffcb4a, [0, 0.222, -0.012], [0, Math.PI / 2, 0], [1.05, 1.0, 1.3]).add(new THREE.TorusGeometry(0.178, 0.014, 5, 12, Math.PI), 0xffcb4a, [0.07, 0.222, -0.012], [0, Math.PI / 2, 0], [1.05, 1.02, 1.3]).add(new THREE.TorusGeometry(0.178, 0.014, 5, 12, Math.PI), 0xffcb4a, [-0.07, 0.222, -0.012], [0, Math.PI / 2, 0], [1.05, 1.02, 1.3])
+        .use('leather').add(ring(0.185, 0.01, 18), 0x4a3a30, [0, 0.12, 0.0], [0.25, 0, 0], [0.95, 1.05, 1]);
+    case 'gatherer': // green wool cap with a lamp on a strap
+      return k.use('knit').add(cap(0.2, 0.19), 0x4b8a52, [0, 0, -0.01], [-0.06, 0, 0]).add(ring(0.186, 0.03, 20, 8), 0x3a6e42, [0, 0.225, -0.005], [Math.PI / 2 - 0.06, 0, 0])
+        .use('leather').add(ring(0.176, 0.012, 20), INK, [0, 0.3, -0.008], [Math.PI / 2 - 0.08, 0, 0])
+        .use('iron').add(cyl(0.045, 0.04, 0.05, 14), 0x4a5262, [0, 0.31, 0.175], [Math.PI / 2 - 0.1, 0, 0])
+        .use('gloss').add(cyl(0.036, 0.036, 0.054, 14), 0xfff4b8, [0, 0.31, 0.177], [Math.PI / 2 - 0.1, 0, 0], 1, 0);
   }
 }
 
+/** Brass goggles pushed up on the forehead. */
+function goggles(k: Kit, y: number, z: number): void {
+  for (const s of [-1, 1]) {
+    k.use('copper').add(ring(0.05, 0.014, 18, 7), BRASS, [s * 0.062, y, z], [-0.5, s * 0.25, 0]);
+    k.use('gloss').add(ball(0.049, 14, 8), 0x3fa9c8, [s * 0.06, y - 0.002, z - 0.006], [-0.5, s * 0.25, 0], [1, 1, 0.45], 0);
+  }
+  k.use('leather').add(box(0.03, 0.022, 0.02), INK, [0, y + 0.002, z + 0.012], [-0.5, 0, 0]);
+}
+
+/** Tools sit in the right hand: the grip is at (0, -0.17, 0.02) below the elbow. */
 function jobTool(role: WorkerRole): Kit | null {
   switch (role) {
-    case 'stoker':
-      return new Kit().add(cyl(0.02, 0.02, 0.6, 8), 0x9a6236, [0.02, -0.33, 0.24], [1.15, 0, 0])
-        .add(box(0.26, 0.04, 0.24), 0x5d6a80, [0.02, -0.46, 0.56], [0.32, 0, 0]);
+    case 'stoker': {
+      const k = new Kit();
+      shovel(k, 0x6b7688, 0.8);
+      return k;
+    }
     case 'cook':
-      return new Kit().add(cyl(0.016, 0.016, 0.5, 8), 0xb98a5a, [0.04, -0.48, 0.03], [0.1, 0, 0])
-        .add(ball(0.065, 10, 6), 0xd98245, [0.04, -0.73, 0.06], [0, 0, 0], [1, 0.7, 1]);
+      return new Kit().use('wood').add(cyl(0.012, 0.014, 0.46, 8), 0xc79a68, [0.01, -0.36, 0.04], [0.1, 0, 0])
+        .use('copper').add(loft([[-0.03, 0, 0], [-0.025, 0.035, 0.035], [0, 0.058, 0.058], [0.022, 0.064, 0.064], [0.02, 0.055, 0.055], [-0.01, 0.03, 0.03]], 14, 2), 0xd98a50, [0.01, -0.6, 0.06]);
     case 'builder':
-      return new Kit().add(cyl(0.022, 0.022, 0.42, 8), 0x9a6236, [0.04, -0.3, 0.16], [Math.PI / 2, 0, 0])
-        .add(box(0.1, 0.24, 0.11), 0x5d6a80, [0.04, -0.3, 0.38]);
+      return new Kit().use('wood').add(loft([[-0.2, 0.018, 0.022], [-0.1, 0.015, 0.02], [0.1, 0.017, 0.022], [0.22, 0.02, 0.025]], 9, 2), 0xb98a58, [0.01, -0.17, 0.13], [Math.PI / 2, 0, 0])
+        .use('iron').add(box(0.075, 0.16, 0.08), 0x8c97a8, [0.01, -0.17, 0.33]).add(cyl(0.045, 0.045, 0.05, 12), STEEL, [0.01, -0.27, 0.33]).add(cyl(0.03, 0.045, 0.04, 12), 0x8c97a8, [0.01, -0.235, 0.33]);
     default:
       return null;
   }
+}
+
+/** Snow shovel held across the body: ash shaft, D-grip and a curved steel blade. */
+function shovel(k: Kit, blade: number, size = 1): void {
+  const tilt = 1.15;
+  const along = (d: number): readonly [number, number, number] => [0.01, -0.17 - Math.cos(tilt) * d, 0.02 + Math.sin(tilt) * d];
+  k.use('wood').add(cyl(0.018, 0.018, 0.68, 9), 0xc0905c, along(0.12), [Math.PI - tilt, 0, 0]);
+  k.use('leather').add(cyl(0.021, 0.021, 0.1, 9), INK, along(0.0), [Math.PI - tilt, 0, 0]);
+  k.use('wood').add(ring(0.045, 0.012, 14, 6), 0x9c6d42, along(-0.26), [tilt, 0, 0]);
+  k.use('iron').add(cyl(0.024, 0.021, 0.12, 9), 0x6b7688, along(0.42), [Math.PI - tilt, 0, 0]);
+  const w = 0.36 * size;
+  const g = sculpt(new THREE.BoxGeometry(w, 0.34 * size, 0.014, 8, 6, 1), (p) => {
+    const u = (p.x / w) * 2;
+    p.z -= u * u * 0.05 + Math.pow(Math.max(0, p.y / 0.17 + 0.1), 2) * 0.04;
+    if (p.y < 0) p.y += u * u * 0.015;
+  });
+  k.use('iron').add(g, blade, along(0.62), [Math.PI - tilt, 0, 0], 1, 0);
+  k.add(box(0.37 * size, 0.03, 0.02), 0xe2a33a, along(0.62 - 0.165 * size), [Math.PI - tilt, 0, 0]);
+}
+
+/** The bare head: face, ears, hair and beard. Looks along +z, sits on the neck at the origin. */
+function headKit(o: Outfit): Kit {
+  const skin = o.skin ?? SKIN;
+  const hair = o.hair ?? HAIR;
+  const k = new Kit();
+  const face = sculpt(ball(0.155, 20, 14), (p) => {
+    const y = p.y / 0.155;
+    // Narrower jaw, fuller cheeks, flatter face, soft eye sockets.
+    const jaw = y < 0 ? 1 - 0.24 * y * y : 1 - 0.04 * y;
+    p.x *= jaw * 0.96;
+    p.y *= y < 0 ? 1.16 : 1.04;
+    if (p.z > 0) {
+      p.z *= 0.98 - 0.05 * Math.max(0, y);
+      const ex = Math.abs(Math.abs(p.x) - 0.055) / 0.04;
+      const ey = Math.abs(p.y - 0.012) / 0.035;
+      p.z -= 0.012 * Math.max(0, 1 - Math.hypot(ex, ey));
+      const cx = Math.abs(Math.abs(p.x) - 0.075) / 0.05;
+      const cy = Math.abs(p.y + 0.045) / 0.05;
+      p.z += 0.008 * Math.max(0, 1 - Math.hypot(cx, cy));
+      // Chin.
+      p.z += 0.014 * Math.max(0, 1 - Math.hypot(p.x / 0.05, (p.y + 0.15) / 0.05));
+    }
+  });
+  // Cold-flushed cheeks and a little shade under the brow.
+  paint(face, (p) => {
+    const cheek = p.z > 0 ? Math.max(0, 1 - Math.hypot((Math.abs(p.x) - 0.08) / 0.055, (p.y + 0.045) / 0.045)) : 0;
+    return [1, 1 - cheek * 0.24, 1 - cheek * 0.22];
+  });
+  k.use('skin').add(face, skin, [0, 0.17, 0.01], [0, 0, 0], 1, 0.06);
+  k.add(loft([[-0.03, 0.05, 0.05], [0.02, 0.055, 0.055], [0.07, 0.06, 0.055]], 12, 1), skin, [0, 0, 0]);
+  // Nose.
+  k.add(loft([[0.035, 0.009, 0.008, 0, 0], [0.01, 0.014, 0.018, 0, 0.006], [-0.015, 0.023, 0.024, 0, 0.014], [-0.027, 0.016, 0.014, 0, 0.01], [-0.031, 0, 0, 0, 0.004]], 10, 2), new THREE.Color(skin).lerp(new THREE.Color(0xd9705a), 0.22).getHex(), [0, 0.16, 0.152], [0, 0, 0], 1, 0);
+  for (const s of [-1, 1]) {
+    k.use('gloss').add(ball(0.027, 10, 7), 0xf7f3ee, [s * 0.054, 0.184, 0.136], [0, 0, 0], [1.08, 1.08, 0.7], 0)
+      .add(ball(0.0185, 9, 7), 0x3a241b, [s * 0.052, 0.184, 0.1465], [0, 0, 0], [1, 1.12, 0.6], 0)
+      .add(ball(0.0058, 5, 4), 0xffffff, [s * 0.052 + 0.007, 0.192, 0.1572], [0, 0, 0], 1, 0);
+    // Upper lid and brow.
+    k.use('skin').add(new THREE.SphereGeometry(0.0295, 10, 4, 0, Math.PI * 2, 0, Math.PI * 0.36), shadeOf(skin, 0.84), [s * 0.054, 0.187, 0.1345], [0.2, 0, -s * 0.06], [1.12, 1, 0.8], 0);
+    k.use('fur').add(loft([[-0.03, 0.002, 0.004], [-0.012, 0.0075, 0.008], [0.012, 0.0085, 0.008], [0.03, 0.004, 0.004]], 7, 1), shadeOf(hair, 0.85), [s * 0.055, 0.229, 0.143], [0, s * 0.35, Math.PI / 2 + s * 0.1], 1, 0);
+    k.use('skin').add(ball(0.03, 9, 7), shadeOf(skin, 0.95), [s * 0.148, 0.165, -0.005], [0, 0, 0], [0.45, 1.15, 0.8], 0);
+  }
+  // Mouth: a soft lower lip under a dark line.
+  k.use('skin').add(ball(0.02, 9, 5), shadeOf(skin, 0.42), [0, 0.094, 0.141], [0, 0, 0], [1.35, 0.22, 0.5], 0).add(ball(0.017, 9, 5), 0xc9705f, [0, 0.086, 0.141], [0, 0, 0], [1.3, 0.38, 0.5], 0);
+  // Hair hugs the skull and leaves the face free.
+  k.use('fur').add(sculpt(ball(0.166, 15, 11), (p) => {
+    if (p.z > 0.03 && p.y < 0.075) p.multiplyScalar(0.86);
+    else p.multiplyScalar(0.98 + wobble(p.x * 26, p.y * 9, p.z * 26) * 0.09);
+    if (p.y < -0.08) p.multiplyScalar(0.9);
+  }), hair, [0, 0.185, -0.012]);
+  if (o.longHair) for (const s of [-1, 1]) {
+    k.add(loft([[0.17, 0.02, 0.03, s * 0.135, 0.03], [0.09, 0.034, 0.04, s * 0.148, 0.035], [0.0, 0.036, 0.036, s * 0.142, 0.055], [-0.08, 0.026, 0.026, s * 0.12, 0.085], [-0.13, 0.006, 0.006, s * 0.11, 0.09]], 9, 2, (a, t) => 1 + 0.12 * Math.sin(t * 24 + a)), hair);
+  }
+  if (o.beard === 'full') {
+    k.add(sculpt(ball(0.13, 18, 12), (p) => {
+      const rag = 0.94 + hash(Math.round(p.x * 60) + Math.round(p.y * 60) * 7) * 0.14;
+      if (p.y > 0.02) p.y = 0.02 + (p.y - 0.02) * 0.25;
+      // Leave room for the mouth.
+      if (p.z > 0.06 && p.y > -0.045 && Math.abs(p.x) < 0.04) p.z -= 0.03;
+      p.multiplyScalar(rag);
+      p.y *= 1.22;
+    }), hair, [0, 0.1, 0.042], [0, 0, 0], [1.04, 1, 0.94], 0.2);
+  }
+  if (o.beard) for (const s of [-1, 1]) {
+    k.add(loft([[0, 0.012, 0.012], [0.025, 0.018, 0.016], [0.055, 0.012, 0.011, 0, -0.008], [0.075, 0.002, 0.002, 0, -0.016]], 8, 2), hair, [s * 0.002, 0.113, 0.155], [0, s * 0.25, -s * 1.95], 1, 0);
+  }
+  return k;
+}
+
+/** Own headgear, taken off while a job hat is worn. */
+function hatKit(o: Outfit, hero: boolean): Kit {
+  const k = new Kit();
+  switch (o.hat ?? 'hood') {
+    case 'beanie':
+      k.use('knit').add(loft([[0.2, 0.18, 0.187], [0.27, 0.182, 0.19], [0.34, 0.15, 0.158], [0.385, 0.085, 0.09], [0.4, 0, 0]], 16, 2, (a) => 1 + 0.018 * Math.sin(a * 8)), o.scarf, [0, 0.02, 0.0], [-0.24, 0, 0])
+        .add(ring(0.178, 0.032, 18, 7), shadeOf(o.scarf, 0.85), [0, 0.235, -0.045], [Math.PI / 2 - 0.24, 0, 0], [1, 1.04, 1.2])
+        .use('fur').add(sculpt(ball(0.062, 12, 9), (p) => p.multiplyScalar(0.84 + hash(Math.round(p.x * 90) + Math.round(p.y * 90) * 3 + Math.round(p.z * 90) * 7) * 0.4)), o.trim, [0, 0.435, -0.11]);
+      break;
+    case 'trapper': {
+      k.use('leather').add(loft([[0.2, 0.182, 0.19], [0.27, 0.186, 0.194], [0.35, 0.145, 0.152], [0.385, 0.06, 0.06], [0.39, 0, 0]], 18, 2), LEATHER, [0, 0.01, 0.01], [-0.2, 0, 0]);
+      const tuft = (r: number, s: number): THREE.BufferGeometry => sculpt(ball(r, 14, 10), (p) => p.multiplyScalar(0.86 + hash(Math.round(p.x * 70) + Math.round(p.y * 70) * 3 + Math.round(p.z * 70) * 7 + s) * 0.3));
+      k.use('fur').add(tuft(0.1, 1), o.trim, [0, 0.3, 0.12], [-0.3, 0, 0], [1.45, 0.7, 0.5]);
+      for (const s of [-1, 1]) k.add(tuft(0.1, 3 + s), o.trim, [s * 0.165, 0.135, -0.005], [0, 0, s * 0.12], [0.42, 1.3, 0.85]);
+      k.add(tuft(0.1, 8), o.trim, [0, 0.16, -0.165], [0, 0, 0], [1.4, 1.1, 0.4]);
+      break;
+    }
+    default: {
+      // Hood drawn up, with a deep ruff of fur round the face.
+      k.use('cloth').add(sculpt(ball(0.212, 22, 15), (p) => {
+        if (p.z > 0.075) p.z = 0.075 + (p.z - 0.075) * 0.1;
+        if (p.z < -0.05) p.y += (p.z + 0.05) * -0.12;
+        p.multiplyScalar(1 + (wobble(p.x * 13, p.y * 8, p.z * 13) - 0.5) * 0.06);
+        if (p.y < -0.1) { p.x *= 0.84; p.z *= 0.9; }
+      }), o.coat, [0, 0.185, -0.03], [0, 0, 0], [0.98, 1.06, 1.02]);
+      // Hollow it: the dark lining shows round the face.
+      k.use('fur').add(furRing(0.166, 0.05, 20, 3, 0.95), o.trim, [0, 0.172, 0.062], [Math.PI / 2 - 0.1, 0, 0], [0.98, 1, 1.12]);
+      if (hero) {
+        goggles(k, 0.352, 0.105);
+        k.use('leather').add(ring(0.218, 0.013, 24), INK, [0, 0.265, -0.045], [Math.PI / 2 - 0.62, 0, 0]);
+      }
+    }
+  }
+  return k;
+}
+
+/** Padded parka to mid-thigh: stitched panels, zip, pockets, belt, scarf and fur hem. */
+function torsoKit(o: Outfit, hero: boolean): Kit {
+  const k = new Kit();
+  const puff = (a: number, t: number): number => 1 + 0.028 * Math.abs(Math.sin(t * Math.PI * 6)) - 0.02 + 0.014 * Math.sin(a * 7 + t * 9) * (1 - t);
+  k.use('cloth').add(loft([[0.3, 0.215, 0.185], [0.38, 0.205, 0.175], [0.5, 0.178, 0.152], [0.6, 0.188, 0.158], [0.7, 0.198, 0.152], [0.78, 0.165, 0.128], [0.83, 0.09, 0.085], [0.85, 0, 0]], 18, 2, puff), o.coat, [0, 0, 0], [0, 0, 0], 1, 0.16);
+  k.use('fur').add(furRing(0.196, 0.038, 17, 5), o.trim, [0, 0.31, 0], [0, 0, 0], [1.06, 1, 0.93]);
+  // Zip flap, pockets with flaps, shoulder patches.
+  k.use('cloth').add(loft([[0.33, 0.026, 0.01, 0, 0.187], [0.5, 0.026, 0.01, 0, 0.157], [0.6, 0.026, 0.01, 0, 0.162], [0.7, 0.026, 0.01, 0, 0.158], [0.77, 0.02, 0.01, 0, 0.14]], 8, 2), shadeOf(o.coat, 0.78), [0, 0, 0], [0, 0, 0], 1, 0);
+  for (const y of [0.42, 0.58, 0.68]) k.use('copper').add(cyl(0.011, 0.011, 0.012, 8), BRASS, [0, y, y < 0.5 ? 0.184 : 0.174], [Math.PI / 2, 0, 0], 1, 0);
+  for (const s of [-1, 1]) {
+    k.use('cloth').add(box(0.085, 0.085, 0.03), shadeOf(o.coat, 0.9), [s * 0.115, 0.4, 0.15], [-0.12, s * 0.5, 0]).add(box(0.095, 0.032, 0.036), shadeOf(o.coat, 0.76), [s * 0.116, 0.442, 0.149], [-0.12, s * 0.5, 0]);
+  }
+  k.use('leather').add(ring(0.176, 0.017, 20, 5), LEATHER, [0, 0.5, 0], [Math.PI / 2, 0, 0], [1.03, 0.88, 1.3]).use('copper').add(ring(0.024, 0.007, 4, 5), BRASS, [0, 0.5, 0.166], [0, 0, Math.PI / 4]);
+  // Scarf: two loose turns and two hanging ends with fringes.
+  k.use('knit').add(ring(0.112, 0.043, 18, 7), o.scarf, [0, 0.815, 0.005], [Math.PI / 2 + 0.1, 0.05, 0], [1.08, 1, 1.05]).add(ring(0.104, 0.036, 18, 6), shadeOf(o.scarf, 0.88), [0, 0.855, 0.006], [Math.PI / 2 - 0.06, -0.08, 0], [1.05, 1, 1]);
+  for (const [x, len, tilt] of [[0.055, 0.2, 0.12], [0.095, 0.15, 0.24]] as const) {
+    k.use('knit').add(loft([[0, 0.032, 0.02, 0, 0], [-len * 0.4, 0.036, 0.016, 0, 0.014], [-len, 0.04, 0.012, 0, 0.004]], 10, 2), x < 0.08 ? o.scarf : shadeOf(o.scarf, 0.9), [x, 0.8, 0.142], [-0.06, 0.1, tilt], 1, 0.1);
+    for (let i = 0; i < 4; i++) k.use('rope').add(cyl(0.006, 0.004, 0.035, 4), o.scarf, [x + tilt * len + (i - 1.5) * 0.018, 0.8 - len - 0.014, 0.152], [0, 0, tilt], 1, 0);
+  }
+  if (hero) {
+    // Pack frame on the back: straps over the shoulders and a bedroll under the load.
+    for (const s of [-1, 1]) k.use('leather').add(loft([[0.52, 0.018, 0.008, s * 0.12, 0.142], [0.64, 0.018, 0.008, s * 0.112, 0.168], [0.75, 0.018, 0.009, s * 0.104, 0.152], [0.808, 0.018, 0.012, s * 0.1, 0.07], [0.81, 0.018, 0.012, s * 0.1, -0.04], [0.74, 0.018, 0.009, s * 0.1, -0.148]], 7, 2), LEATHER, [0, 0, 0], [0, 0, 0], 1, 0);
+    k.use('cloth').add(cyl(0.062, 0.062, 0.36, 14), 0x71806a, [0, 0.42, -0.215], [0, 0, Math.PI / 2]);
+    for (const s of [-1, 1]) k.use('leather').add(ring(0.065, 0.009, 14, 5), LEATHER, [s * 0.1, 0.42, -0.215], [0, Math.PI / 2, 0]).use('wood').add(cyl(0.012, 0.012, 0.44, 6), 0x9c6d42, [s * 0.13, 0.6, -0.19]);
+    k.use('wood').add(box(0.3, 0.03, 0.02), 0x9c6d42, [0, 0.55, -0.195]).add(box(0.3, 0.03, 0.02), 0x9c6d42, [0, 0.72, -0.195]);
+  }
+  return k;
+}
+
+const ELBOW = 0.17;
+const KNEE = 0.19;
+const HIP = 0.42;
+
+function sleeve(o: Outfit): Kit {
+  return new Kit().use('cloth').add(loft([[0.055, 0, 0], [0.045, 0.045, 0.045], [0.0, 0.079, 0.077], [-0.09, 0.073, 0.073], [-0.17, 0.067, 0.067], [-0.21, 0.045, 0.045], [-0.225, 0, 0]], 11, 2, (_a, t) => 1 + 0.045 * Math.abs(Math.sin(t * Math.PI * 4))), o.coat);
+}
+
+/** Forearm, fur cuff and a mitten with a thumb. `s` is -1 for the left. */
+function forearm(o: Outfit, s: number): Kit {
+  return new Kit().use('cloth').add(loft([[0.04, 0, 0], [0.03, 0.045, 0.045], [-0.02, 0.066, 0.066], [-0.08, 0.062, 0.064], [-0.125, 0.054, 0.056]], 11, 2, (_a, t) => 1 + 0.035 * Math.abs(Math.sin(t * Math.PI * 3))), o.coat)
+    .use('fur').add(furRing(0.047, 0.026, 8, s + 4), o.trim, [0, -0.122, 0])
+    .use('leather').add(loft([[-0.12, 0.034, 0.038], [-0.16, 0.041, 0.05], [-0.2, 0.039, 0.052], [-0.235, 0.028, 0.04], [-0.25, 0, 0]], 12, 2), o.mitts)
+    .add(loft([[0, 0.014, 0.014], [0.03, 0.018, 0.018], [0.058, 0.013, 0.013], [0.066, 0, 0]], 8, 2), o.mitts, [-s * 0.022, -0.165, 0.034], [2.3, 0, 0]);
+}
+
+function thigh(o: Outfit): Kit {
+  return new Kit().use('cloth').add(loft([[0.04, 0.085, 0.09], [-0.06, 0.09, 0.094], [-0.15, 0.074, 0.08], [-0.21, 0.066, 0.07], [-0.24, 0.03, 0.03]], 13, 2, (a, t) => 1 + 0.03 * Math.sin(a * 4 + t * 14)), o.trousers);
+}
+
+/** Shin tucked into a laced winter boot. */
+function shin(o: Outfit): Kit {
+  const k = new Kit().use('cloth').add(loft([[0.03, 0.05, 0.055], [-0.02, 0.07, 0.072], [-0.07, 0.066, 0.068], [-0.1, 0.06, 0.06]], 12, 2, (a, t) => 1 + 0.04 * Math.sin(a * 3 + t * 12)), o.trousers);
+  k.use('leather').add(loft([[-0.075, 0.067, 0.07], [-0.12, 0.062, 0.068, 0, 0.002], [-0.155, 0.06, 0.08, 0, 0.014], [-0.18, 0.064, 0.112, 0, 0.036], [-0.205, 0.068, 0.124, 0, 0.042], [-0.215, 0.066, 0.12, 0, 0.042]], 12, 2), BOOT);
+  k.use('plain').add(sculpt(new THREE.CylinderGeometry(1, 0.98, 0.026, 16, 1), (p) => { p.x *= 0.072 * (p.z > 0 ? 1.05 : 0.92); p.z = p.z * 0.128 + 0.042; }), 0x2f2724, [0, -0.222, 0], [0, 0, 0], 1, 0);
+  k.use('fur').add(furRing(0.062, 0.024, 8, 6), o.trim, [0, -0.074, 0]);
+  for (let i = 0; i < 3; i++) k.use('rope').add(cyl(0.005, 0.005, 0.05, 4), 0xd8c08e, [0, -0.115 - i * 0.022, 0.078 + i * 0.016], [0, 0, Math.PI / 2 + (i % 2 ? 0.3 : -0.3)], 1, 0);
+  return k;
 }
 
 export class Figure {
@@ -89,8 +298,13 @@ export class Figure {
   private readonly armR = new THREE.Group();
   private readonly legL = new THREE.Group();
   private readonly legR = new THREE.Group();
+  private readonly foreL = new THREE.Group();
+  private readonly foreR = new THREE.Group();
+  private readonly shinL = new THREE.Group();
+  private readonly shinR = new THREE.Group();
+  private readonly hat: THREE.Mesh;
   private readonly tool: THREE.Mesh | null;
-  private readonly material = rimMaterial(0xdcecff, 0.85);
+  private readonly material = surfaceMaterial(0xdcecff, 0.62);
   private readonly owned: THREE.BufferGeometry[] = [];
   private phase = Math.random() * 6;
   private yaw = 0;
@@ -100,7 +314,7 @@ export class Figure {
   constructor(outfit: Outfit, hero: boolean) {
     this.root.add(this.body);
     this.body.add(this.head, this.armL, this.armR, this.pack, this.hands);
-    this.hands.position.set(0, 0.52, 0.36);
+    this.hands.position.set(0, 0.55, 0.34);
     this.root.add(this.legL, this.legR);
     const mk = (parent: THREE.Object3D, kit: Kit): THREE.Mesh => {
       const m = kit.mesh(this.material);
@@ -109,61 +323,30 @@ export class Figure {
       return m;
     };
 
-    // Padded coat with a fur hem, belt and scarf.
-    mk(this.body, new Kit()
-      .add(cyl(0.19, 0.285, 0.4, 14), outfit.coat, [0, 0.47, 0])
-      .add(ball(0.2, 14, 8), outfit.coat, [0, 0.66, 0], [0, 0, 0], [1, 0.62, 0.95])
-      .add(ring(0.27, 0.055, 18), outfit.trim, [0, 0.29, 0], [Math.PI / 2, 0, 0])
-      .add(ring(0.235, 0.027, 18), INK, [0, 0.43, 0], [Math.PI / 2, 0, 0])
-      .add(box(0.09, 0.075, 0.03), 0xffd166, [0, 0.43, 0.255])
-      .add(ring(0.165, 0.06, 16), outfit.scarf, [0, 0.735, 0], [Math.PI / 2, 0, 0])
-      .add(box(0.09, 0.2, 0.04), outfit.scarf, [0.09, 0.62, 0.215], [-0.25, 0, 0.12])
-      .add(box(0.03, 0.3, 0.02), outfit.trim, [0, 0.58, 0.225], [-0.2, 0, 0]));
-
-    this.head.position.set(0, 0.79, 0);
-    const head = new Kit()
-      .add(ball(0.225, 16, 12), outfit.coat, [0, 0.17, -0.035], [0, 0, 0], [1.05, 1.05, 1])
-      .add(ball(0.2, 16, 12), SKIN, [0, 0.155, 0.045], [0, 0, 0], [0.98, 0.98, 0.95], 0.08)
-      .add(ring(0.19, 0.06, 18), outfit.trim, [0, 0.165, 0.09], [-0.08, 0, 0], [1, 1.04, 1])
-      .add(ball(0.03, 8, 6), INK, [-0.075, 0.175, 0.226], [0, 0, 0], [1, 1.35, 0.7], 0)
-      .add(ball(0.03, 8, 6), INK, [0.075, 0.175, 0.226], [0, 0, 0], [1, 1.35, 0.7], 0)
-      .add(ball(0.011, 6, 5), 0xffffff, [-0.066, 0.192, 0.246], [0, 0, 0], 1, 0)
-      .add(ball(0.011, 6, 5), 0xffffff, [0.084, 0.192, 0.246], [0, 0, 0], 1, 0)
-      .add(ball(0.034, 8, 6), 0xff9d7a, [0, 0.13, 0.245], [0, 0, 0], 1, 0)
-      .add(ball(0.03, 8, 6), 0xff8f86, [-0.118, 0.115, 0.2], [0, 0, 0], [1, 0.7, 0.4], 0)
-      .add(ball(0.03, 8, 6), 0xff8f86, [0.118, 0.115, 0.2], [0, 0, 0], [1, 0.7, 0.4], 0)
-      .add(ball(0.075, 10, 8), outfit.trim, [0, 0.42, -0.09]);
+    mk(this.body, torsoKit(outfit, hero));
+    this.head.position.set(0, 0.845, 0.005);
+    mk(this.head, headKit(outfit));
+    this.hat = mk(this.head, hatKit(outfit, hero));
+    for (const [arm, fore, side] of [[this.armL, this.foreL, -1], [this.armR, this.foreR, 1]] as const) {
+      arm.position.set(side * 0.19, 0.735, 0);
+      mk(arm, sleeve(outfit));
+      fore.position.set(0, -ELBOW, 0);
+      arm.add(fore);
+      mk(fore, forearm(outfit, side));
+    }
+    for (const [leg, low, side] of [[this.legL, this.shinL, -1], [this.legR, this.shinR, 1]] as const) {
+      leg.position.set(side * 0.098, HIP, 0);
+      mk(leg, thigh(outfit));
+      low.position.set(0, -KNEE, 0);
+      leg.add(low);
+      mk(low, shin(outfit));
+    }
     if (hero) {
-      head
-        .add(ring(0.232, 0.028, 18), INK, [0, 0.27, -0.02], [Math.PI / 2 - 0.35, 0, 0])
-        .add(cyl(0.075, 0.075, 0.06, 12), 0xffd166, [-0.082, 0.31, 0.19], [Math.PI / 2 - 0.45, 0, 0])
-        .add(cyl(0.075, 0.075, 0.06, 12), 0xffd166, [0.082, 0.31, 0.19], [Math.PI / 2 - 0.45, 0, 0])
-        .add(cyl(0.055, 0.055, 0.07, 12), 0x3fc7e8, [-0.082, 0.314, 0.198], [Math.PI / 2 - 0.45, 0, 0], 1, 0)
-        .add(cyl(0.055, 0.055, 0.07, 12), 0x3fc7e8, [0.082, 0.314, 0.198], [Math.PI / 2 - 0.45, 0, 0], 1, 0);
-    }
-    mk(this.head, head);
-
-    for (const [arm, side] of [[this.armL, -1], [this.armR, 1]] as const) {
-      arm.position.set(side * 0.225, 0.67, 0);
-      mk(arm, new Kit()
-        .add(capsule(0.078, 0.17), outfit.coat, [side * 0.02, -0.12, 0], [0, 0, side * 0.12])
-        .add(ring(0.07, 0.035, 12), outfit.trim, [side * 0.035, -0.225, 0], [Math.PI / 2, 0, 0])
-        .add(ball(0.082, 10, 8), outfit.mitts, [side * 0.04, -0.295, 0.01]));
-    }
-    for (const [leg, side] of [[this.legL, -1], [this.legR, 1]] as const) {
-      leg.position.set(side * 0.115, 0.31, 0);
-      mk(leg, new Kit()
-        .add(cyl(0.095, 0.085, 0.2, 10), outfit.trousers, [0, -0.09, 0])
-        .add(ring(0.085, 0.03, 12), outfit.trim, [0, -0.17, 0], [Math.PI / 2, 0, 0])
-        .add(ball(0.105, 10, 8), BOOT, [0, -0.235, 0.04], [0, 0, 0], [0.95, 0.72, 1.3]));
-    }
-    this.tool = hero
-      ? mk(this.armR, new Kit()
-        .add(cyl(0.022, 0.022, 0.72, 8), 0x9a6236, [0.02, -0.34, 0.28], [1.15, 0, 0])
-        .add(box(0.4, 0.04, 0.3), 0xd7e3ee, [0.02, -0.5, 0.66], [0.32, 0, 0])
-        .add(box(0.42, 0.12, 0.035), 0xffb020, [0.02, -0.47, 0.5], [0.32, 0, 0]))
-      : null;
-    this.pack.position.set(0, 0.4, -0.3);
+      const k = new Kit();
+      shovel(k, 0xc3ced9);
+      this.tool = mk(this.foreR, k);
+    } else this.tool = null;
+    this.pack.position.set(0, 0.52, -0.29);
   }
 
   /** Dress for a job: hat and tool. */
@@ -175,13 +358,17 @@ export class Figure {
       m.geometry.dispose();
     }
     this.jobParts = [];
+    this.hat.visible = !role;
     if (!role) return;
     const hat = jobHat(role).mesh(this.material);
+    // Pushed back off the brow, so the face still shows.
+    hat.position.set(0, 0.022, 0.02);
+    hat.rotation.x = -0.16;
     this.head.add(hat);
     this.jobParts.push(hat);
     const tool = jobTool(role)?.mesh(this.material);
     if (tool) {
-      this.armR.add(tool);
+      this.foreR.add(tool);
       this.jobParts.push(tool);
     }
   }
@@ -216,9 +403,21 @@ export class Figure {
     let headX = 0;
     let headY = 0;
     let fall = 0;
+    // Elbows (negative bends the hand up and forward) and knees.
+    let eL = -0.3;
+    let eR = -0.3;
+    let kL = 0.06;
+    let kR = 0.06;
+    const stride = (k: number): void => {
+      kL = 0.15 + Math.max(0, -c) * k;
+      kR = 0.15 + Math.max(0, c) * k;
+    };
     switch (this.pose) {
       case 'run':
-        legs = s * 0.95;
+        legs = s * 0.8;
+        stride(1.25);
+        eL = -1.15;
+        eR = this.tool ? -0.55 : -1.15;
         bodyY = Math.abs(c) * 0.075;
         lean = 0.16 - loaded * 0.05;
         roll = s * 0.07;
@@ -228,7 +427,10 @@ export class Figure {
       case 'dig': {
         // Two-beat scoop: drive in low, then throw.
         const k = (Math.sin(this.phase * 1.15) + 1) / 2;
-        legs = s * 0.75;
+        legs = s * 0.65;
+        stride(0.95);
+        eL = -0.75;
+        eR = -0.45;
         bodyY = Math.abs(c) * 0.05;
         lean = 0.36 - k * 0.26;
         aRx = -0.3 - k * 0.95;
@@ -240,6 +442,8 @@ export class Figure {
       }
       case 'help':
         // Both arms up, waving, with a hop.
+        eL = eR = -0.12;
+        kL = kR = 0.1 + Math.abs(s) * 0.2;
         aLx = Math.PI - 0.3;
         aRx = Math.PI - 0.3;
         aLz = -0.35 - s * 0.45;
@@ -248,6 +452,7 @@ export class Figure {
         roll = s * 0.06;
         break;
       case 'warm':
+        eL = eR = -0.75;
         lean = 0.1;
         aLx = -1.15 + Math.sin(this.phase * 2.2) * 0.06;
         aRx = -1.15 - Math.sin(this.phase * 2.2) * 0.06;
@@ -257,12 +462,16 @@ export class Figure {
         break;
       case 'work':
         // Hammer: slow lift, quick strike.
+        eR = -0.35 - Math.max(0, s) * 0.5;
+        eL = -0.9;
         aRx = -1.55 - Math.max(0, s) * 0.95 + Math.max(0, -s) * 0.35;
         aLx = -0.75;
         lean = 0.14 + s * 0.09;
         bodyY = Math.abs(s) * 0.02;
         break;
       case 'stir':
+        eR = -0.25;
+        eL = -0.9;
         aRx = -0.95 + s * 0.16;
         aRz = -0.1 + c * 0.3;
         aLx = -0.35;
@@ -270,6 +479,8 @@ export class Figure {
         bodyY = (s + 1) * 0.008;
         break;
       case 'cheer':
+        eL = eR = -0.1;
+        kL = kR = Math.abs(Math.cos(this.phase * 1.7)) * 0.35;
         aLx = Math.PI;
         aRx = Math.PI;
         aLz = -0.4;
@@ -292,18 +503,26 @@ export class Figure {
       aLx = aRx = -1.15 + s * 0.05;
       aLz = 0.2;
       aRz = -0.2;
+      eL = eR = -0.7;
     }
     if (this.jobParts[1]) this.jobParts[1].visible = !holding && this.pose !== 'cheer' && this.pose !== 'down';
     if (this.frost > 0.3 && this.pose !== 'down') roll += Math.sin(this.phase * 16) * 0.02 * amp;
-    headX = -lean * 0.6;
+    // Chin up a little, so faces show from the high camera.
+    headX = -lean * 0.7 - (this.pose === 'down' ? 0 : 0.16);
     const set = (o: THREE.Object3D, x: number, z: number): void => {
       o.rotation.x = ease(o.rotation.x, x * (this.pose === 'help' || this.pose === 'cheer' ? 1 : 0.4 + 0.6 * amp), 22, dt);
       o.rotation.z = ease(o.rotation.z, z, 22, dt);
     };
-    set(this.armL, aLx, aLz);
-    set(this.armR, aRx, aRz);
-    set(this.legL, legs, 0);
-    set(this.legR, -legs, 0);
+    // The upper arm gives way by half of what the elbow bends, so hands stay where the pose puts them.
+    set(this.armL, aLx - eL * 0.5, aLz);
+    set(this.armR, aRx - eR * 0.5, aRz);
+    set(this.foreL, eL, 0);
+    set(this.foreR, eR, 0);
+    // A bent knee swings the thigh forward a little.
+    set(this.legL, legs - kL * 0.4, 0);
+    set(this.legR, -legs - kR * 0.4, 0);
+    set(this.shinL, kL, 0);
+    set(this.shinR, kR, 0);
     this.body.position.y = ease(this.body.position.y, bodyY * amp, 30, dt);
     this.body.rotation.x = ease(this.body.rotation.x, lean, 14, dt);
     this.body.rotation.z = ease(this.body.rotation.z, roll * amp, 20, dt);
