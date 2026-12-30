@@ -106,7 +106,10 @@ for (const vp of VIEWPORTS) {
     for (const [i, id] of LEVEL_IDS.entries()) {
       await step(`enter ${id}`, async () => {
         if (i === 0) await page.getByTestId('title-play').click();
-        else if (i === 1) await page.getByTestId('level-level-2').click();
+        else if (i === 1) {
+          await page.getByTestId('level-level-2').click();
+          await page.getByTestId('level-play').click();
+        }
         else await page.getByTestId('hud-btn-next').click();
         await waitForLevel(page, id);
         await page.waitForTimeout(800);

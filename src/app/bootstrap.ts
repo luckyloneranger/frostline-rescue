@@ -22,7 +22,7 @@ import { createLocalStorageAdapter, createIndexedDbStorage, createMemoryStorage,
 import { GameScene, SCENE_KEY, type RenderOptions } from '../render/game-scene';
 import { screenToWorld, World3D } from '../render3d/world';
 import { createHud, type Hud } from '../ui/hud';
-import { renderLevelCards } from '../ui/level-select';
+import { renderLevelMap } from '../ui/level-select';
 import { personalBestNote, summaryButtons, summaryStats } from '../ui/summary';
 import { createScreens } from '../ui/screens';
 import { createWorkerPanel, type WorkerPanel } from '../ui/workers';
@@ -352,14 +352,14 @@ export function bootstrap(parent: HTMLElement): { shell: Shell } {
     },
     onUnlockAudio: () => audio.unlock(),
     // P1 level-select cards (src/ui/level-select.ts) through the screens seam.
-    renderLevels: (card, rows, start) => renderLevelCards(card, rows, start, () => audio.unlock()),
+    renderLevels: (card, rows, start) => renderLevelMap(card, rows, start, () => audio.unlock()),
   });
 
   shell = createShell({
     store,
     order: LEVEL_ORDER,
     levelName: (id) => t(getLevel(id)?.nameKey ?? id),
-    levelHasStars: (id) => getLevel(id)?.parSec !== undefined,
+    levelParSec: (id) => getLevel(id)?.parSec,
     levelHasSled: (id) => getLevel(id)?.sled !== undefined,
     view: screens,
     launch,

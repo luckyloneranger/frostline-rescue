@@ -132,6 +132,7 @@ export const MESSAGE_KEYS = [
   'levels.best.caches',
   'levels.best.camp',
   'levels.feature.sled',
+  'levels.starTotal',
   'summary.rescued',
   'summary.time',
   'summary.caches',

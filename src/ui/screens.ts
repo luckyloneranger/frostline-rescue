@@ -96,7 +96,7 @@ const CSS = `
 /* Visible focus everywhere: a two-colour ring that shows on light snow and dark panels alike. */
 .fr-a11y-root :is(button,input,select,a,[tabindex]):focus-visible,[data-testid=pwa-update] button:focus-visible{outline:3px solid #FFD27A!important;outline-offset:2px!important;box-shadow:0 0 0 6px #1D3142!important}
 /* Disabled buttons differ by pattern, not only by fading. */
-.fr-a11y-root :is(.fr-menu-btn,.fr-btn,.fr-level-card)[disabled]{background-image:repeating-linear-gradient(135deg,transparent 0 6px,rgba(29,49,66,.14) 6px 9px)}
+.fr-a11y-root :is(.fr-menu-btn,.fr-btn)[disabled]{background-image:repeating-linear-gradient(135deg,transparent 0 6px,rgba(29,49,66,.14) 6px 9px)}
 /* Colour-independent warnings and states (spec 5.2): an icon or text marks each state. */
 .fr-a11y-root .fr-fuel:is([data-warning=low],[data-warning=very-low])::before{content:"\\26A0\\FE0E ";}
 .fr-a11y-root .fr-fuel:is([data-warning=critical],[data-warning=out])::before{content:"\\26A0\\FE0E\\26A0\\FE0E ";}
@@ -105,8 +105,6 @@ const CSS = `
 .fr-a11y-root .fr-forecast[data-mode=blizzard]::before{content:"\\2744\\FE0E ";}
 .fr-a11y-root .fr-capacity[data-state=full]{outline:2px dashed currentColor;outline-offset:-3px}
 .fr-a11y-root .fr-role[aria-pressed=true]::before{content:"\\2713 ";}
-.fr-a11y-root .fr-level-card[data-status=done] .fr-level-title::before{content:"\\2713 ";}
-.fr-a11y-root .fr-level-card[data-status=locked] .fr-level-title::before{content:"\\1F512\\FE0E ";}
 `;
 
 export function createScreens(root: HTMLElement, h: ScreenHandlers): Screens {
@@ -180,7 +178,7 @@ export function createScreens(root: HTMLElement, h: ScreenHandlers): Screens {
     return b;
   };
   const focusFirst = (c: HTMLElement): void => {
-    const b = c.querySelector('button:not([disabled]), input:not([disabled]), select:not([disabled])') as HTMLElement | null;
+    const b = (c.querySelector('[data-autofocus]') ?? c.querySelector('button:not([disabled]), input:not([disabled]), select:not([disabled])')) as HTMLElement | null;
     b?.focus?.();
   };
   // Escape goes Back from Settings and Level select (the game's own Escape is not used in menus).

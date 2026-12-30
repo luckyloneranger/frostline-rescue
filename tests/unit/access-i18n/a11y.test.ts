@@ -17,7 +17,7 @@ import { gameKeyAllowed } from '../../../src/input/input-adapter';
 import { DEFAULT_SETTINGS, NOTICES } from '../../../src/persist';
 import { createSim } from '../../../src/sim';
 import { createHud } from '../../../src/ui/hud';
-import { renderLevelCards } from '../../../src/ui/level-select';
+import { renderLevelMap } from '../../../src/ui/level-select';
 import { createScreens, localizeNotice, type ScreenHandlers } from '../../../src/ui/screens';
 import { t } from '../../../src/ui/strings';
 import { createWorkerPanel } from '../../../src/ui/workers';
@@ -43,7 +43,7 @@ const handlers = (over: Partial<ScreenHandlers> = {}): ScreenHandlers => ({
   onReset: () => {},
   onResume: () => {},
   onUnlockAudio: () => {},
-  renderLevels: (card, rows, start) => renderLevelCards(card, rows, start),
+  renderLevels: (card, rows, start) => renderLevelMap(card, rows, start),
   ...over,
 });
 
@@ -146,8 +146,12 @@ describe('automated accessibility audit', () => {
     expect(root.get('screen').querySelector('h2')?.textContent).toBe('Settings');
     expect(doc.activeElement?.getAttribute('data-testid')).toBe('setting-mute');
     s.showLevels(levelRows());
-    expect(doc.activeElement?.getAttribute('data-testid')).toBe('level-level-1');
-    expect(root.get('level-level-3').disabled).toBe(true);
+    expect(doc.activeElement?.getAttribute('data-testid')).toBe('level-level-2'); // the next level to play
+    root.get('level-level-3').click();
+    expect(root.get('level-play').disabled).toBe(true);
+    root.get('level-level-3').dispatch('keydown', { key: 'ArrowLeft' });
+    expect(doc.activeElement?.getAttribute('data-testid')).toBe('level-level-2');
+    expect(root.get('level-play').disabled).toBe(false);
     s.showResume();
     expect(doc.activeElement?.getAttribute('data-testid')).toBe('resume-btn');
   });
@@ -207,7 +211,7 @@ describe('colour-independent states', () => {
     const { root } = makeRoot();
     createScreens(root as unknown as HTMLElement, handlers());
     const css = root.querySelector('style')!.textContent;
-    for (const sel of ['.fr-fuel:is([data-warning=low]', '[data-warning=critical],[data-warning=out])::before', '.fr-cond[data-low=true]::before', '.fr-forecast[data-mode=blizzard]::before', '.fr-role[aria-pressed=true]::before', '.fr-level-card[data-status=locked] .fr-level-title::before', ':focus-visible']) {
+    for (const sel of ['.fr-fuel:is([data-warning=low]', '[data-warning=critical],[data-warning=out])::before', '.fr-cond[data-low=true]::before', '.fr-forecast[data-mode=blizzard]::before', '.fr-role[aria-pressed=true]::before', ':focus-visible']) {
       expect(css, sel).toContain(sel);
     }
   });
