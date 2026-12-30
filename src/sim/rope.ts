@@ -5,6 +5,8 @@
 import type { SimSystem, SystemContext } from './context';
 import { campRadius } from './snapshot';
 import type { GameState } from './state';
+import { earnUpgrade } from './upgrades';
+import { catchWolves } from './wolves';
 
 /** Distance between stored trail points (tiles). */
 export const ROPE_SAMPLE = 0.3;
@@ -46,6 +48,7 @@ function ripOut(state: GameState, ctx: SystemContext, poly: readonly number[]): 
     }
   }
   if (tiles.length > 0) ctx.emit({ type: 'SnowRoped', tiles });
+  for (let n = catchWolves(state, ctx, (x, y) => insidePolygon(poly, x, y)); n > 0; n--) earnUpgrade(state, level);
   return tiles.length;
 }
 

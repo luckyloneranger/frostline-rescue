@@ -4,6 +4,7 @@
 import { MAX_SNOW_DEPTH, type FailureReason, type ObjectiveDef } from '../../contracts';
 import { START_BLIZZARD_TARGET } from '../actions';
 import type { SimSystem, SystemContext } from '../context';
+import { exposureOf } from '../exposure';
 import { activePortableHeaters } from '../portable-heater';
 import { litHeaters, requirementMet, warmRadii } from '../snapshot';
 import type { GameState } from '../state';
@@ -107,6 +108,8 @@ function detectFailure(state: GameState, ctx: SystemContext): FailureReason | nu
   ) {
     return 'furnace-out';
   }
+  // With the constant cold, a blackout outside the storm costs the load, not the run (see exposure.ts).
+  if (exposureOf(level, balance) && state.weather.stage !== 'blizzard') return null;
   const inner = warmRadii(state, balance).inner;
   const heaters = [...litHeaters(state, level, balance), ...activePortableHeaters(state, level, balance)];
   const outside = (p: { x: number; y: number }): boolean =>

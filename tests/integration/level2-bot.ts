@@ -1,6 +1,7 @@
 // Scripted player for Level 2. Reads only SimSnapshot + LevelData and sends typed GameActions.
 // Test aid, not game code. Walkable tiles include bridge tiles once the bridge pad is built.
 import type { GameAction, LevelData, SimSnapshot, Vec2, WorkerRole } from '../../src/contracts';
+import { ColdSense, looseSupply, missingCoal, pickUpgrade } from './cold-sense';
 
 export type Step =
   | { kind: 'trip'; ids: string[] }
@@ -41,6 +42,7 @@ export class Level2Bot {
   private visited = 0;
   private waited = 0;
   private path: Vec2[] = [];
+  private readonly cold = new ColdSense();
   private goalKey = '';
   private open = new Set<string>();
   constructor(private readonly level: LevelData, private readonly plan: Step[] = WIN_PLAN) {}
@@ -97,6 +99,10 @@ export class Level2Bot {
 
   act(snap: SimSnapshot): GameAction[] {
     if (snap.phase === 'failed' || snap.phase === 'won') return [];
+    if (snap.upgrades?.offer) return [{ type: 'CHOOSE_UPGRADE', upgrade: pickUpgrade(snap.upgrades.offer) }];
+    if (this.cold.needsFire(snap)) return [this.goto(snap, { x: this.level.camp.x, y: this.level.camp.y + 0.8 }, 0.4)[0]];
+    const loose = this.sabotage && snap.phase === 'blizzard' ? undefined : looseSupply(snap);
+    if (loose) return [this.goto(snap, loose.position, 0.3)[0]];
     this.open = new Set(
       this.level.pads.flatMap((d) => (snap.camp.pads.find((p) => p.id === d.id)?.state === 'built' ? (d.opensTiles ?? []).map((t) => `${t.x},${t.y}`) : [])),
     );
@@ -143,6 +149,8 @@ export class Level2Bot {
       case 'build': {
         const pad = snap.camp.pads.find((p) => p.id === step.padId);
         if (!pad || pad.state === 'built') return next();
+        const coal = missingCoal(snap, pad.id);
+        if (coal) return [this.goto(snap, coal.position, 0.3)[0]];
         const [a] = this.goto(snap, pad.position, 0.3);
         return [a, ...feed];
       }

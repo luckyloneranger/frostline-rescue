@@ -40,4 +40,8 @@ export const DEFAULT_BALANCE: BalanceConfig = {
   portableHeater: { innerRadius: 1.6, outerRadius: 3, durationSec: 45, burnPerSec: 0.1 },
   // P2 hazards (FR-17): ice breaks on the 3rd crossing, 6 s avalanche warning, a buried player loses 10 condition.
   hazards: { iceCrossingsToBreak: 3, avalancheWarningSec: 6, avalancheTriggerRadius: 5, avalancheSnowDepth: 3, avalancheBuriedLoss: 10 },
+  // Constant cold: about 40 s outside on full warmth, and two to three minutes to reach someone calling for help.
+  exposure: { playerLossPerSec: 2.5, stormFactor: 1.25, playerLossFactor: 1, strandedLossPerSec: 0.4, frozenHoldFactor: 3, blackoutSec: 2, wakeCondition: 40, chilledBelow: 35 },
+  wolves: { sightRadius: 5, stalkSpeed: 1.6, crouchSec: 0.9, leapSpeed: 7, leapTiles: 3.4, dizzySec: 5, restSec: 5, biteLoss: 15 },
+  gusts: { firstSec: 4, everySec: 9, quietEndSec: 6, fuelLoss: 0.22 },
 };

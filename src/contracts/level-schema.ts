@@ -168,8 +168,26 @@ export interface LevelData {
   readonly fragileIce?: readonly FragileIceDef[];
   /** P2 additive (FR-17): avalanche zones. Absent means none. */
   readonly avalancheZones?: readonly AvalancheZoneDef[];
+  /**
+   * Additive (body heat, freezing survivors): how harsh the cold is outside the warm zones at any time,
+   * as a multiple of `BalanceConfig.exposure`. Absent means cold only bites during the blizzard.
+   */
+  readonly exposure?: number;
+  /** Additive (upgrade choice): finishing a building offers three upgrades. Absent means none. */
+  readonly upgrades?: boolean;
+  /** Additive (wolves): dens. A wolf stirs once every pad or objective in `requires` is done. Needs `rope`. */
+  readonly wolves?: readonly WolfDef[];
+  /** Additive (active blizzard): gusts blow the furnace down and drop coal out in the snow. */
+  readonly gusts?: boolean;
+  /** Additive (star goals): finish within this many seconds for the time star. Absent means no stars. */
+  readonly parSec?: number;
   /** P2 additive (biomes): presentation biome id from `src/content/biomes.ts`. Render-only; absent means the default tundra. */
   readonly biome?: string;
+}
+
+export interface WolfDef extends Vec2 {
+  readonly id: string;
+  readonly requires: readonly string[];
 }
 
 export interface FurnaceLevelBalance {
@@ -233,6 +251,56 @@ export interface BalanceConfig {
   readonly portableHeater?: PortableHeaterBalance;
   /** P2 additive (FR-17): hazard tuning. Required only by levels that define `fragileIce` or `avalancheZones`. */
   readonly hazards?: HazardBalance;
+  /** Additive: required only by levels that define `exposure`. */
+  readonly exposure?: ExposureBalance;
+  /** Additive: required only by levels that define `wolves`. */
+  readonly wolves?: WolfBalance;
+  /** Additive: required only by levels with `gusts`. */
+  readonly gusts?: GustBalance;
+}
+
+export interface WolfBalance {
+  /** It notices a player this near (tiles). */
+  readonly sightRadius: number;
+  readonly stalkSpeed: number;
+  /** Warning time before the leap. */
+  readonly crouchSec: number;
+  readonly leapSpeed: number;
+  readonly leapTiles: number;
+  /** How long a missed leap leaves it helpless. */
+  readonly dizzySec: number;
+  /** Quiet time in its den after a bite or a chase. */
+  readonly restSec: number;
+  /** Warmth the player loses to a bite. */
+  readonly biteLoss: number;
+}
+
+export interface GustBalance {
+  readonly firstSec: number;
+  readonly everySec: number;
+  /** No gust this close to the end of the storm. */
+  readonly quietEndSec: number;
+  /** Share of a full furnace each gust takes. */
+  readonly fuelLoss: number;
+}
+
+/** Additive: the constant cold, used by levels that define `exposure`. */
+export interface ExposureBalance {
+  /** Warmth the player loses per second away from every warm zone. */
+  readonly playerLossPerSec: number;
+  /** In a storm the harsher of the two losses applies, times this, so a blizzard always bites harder. */
+  readonly stormFactor: number;
+  /** Multiplies every warmth loss of the player (1 = none; the coat upgrade lowers it). */
+  readonly playerLossFactor: number;
+  /** Warmth a buried or stranded survivor loses per second once they call for help. */
+  readonly strandedLossPerSec: number;
+  /** Warming up a survivor who has frozen takes this many times longer. */
+  readonly frozenHoldFactor: number;
+  /** Seconds the player lies in the snow before the crew brings them home, and their warmth on waking. */
+  readonly blackoutSec: number;
+  readonly wakeCondition: number;
+  /** Below this warmth the player is in danger. */
+  readonly chilledBelow: number;
 }
 
 /** P2 additive (FR-17): environmental hazard tuning. */

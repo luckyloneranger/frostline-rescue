@@ -9,7 +9,9 @@ import {
   type ResourceBag,
   type ResourceType,
   type SurvivorStatus,
+  type UpgradeId,
   type WeatherStage,
+  type WolfMode,
   type WorkerRole,
 } from '../contracts';
 import { normalizeSeed } from './rng';
@@ -35,6 +37,8 @@ export interface PlayerState {
   sled?: SledState;
   /** Additive (rope levels only): flat x, y pairs of the rope trail since leaving camp. */
   rope?: { trail: number[] };
+  /** Additive (body heat): ticks since blacking out in the cold; absent while standing. */
+  blackoutTicks?: number;
 }
 
 /** P2 additive (FR-16): one picked-up portable heater. Entries are created on first pickup only. */
@@ -75,6 +79,8 @@ export interface SurvivorState {
   role: WorkerRole | null;
   /** Ticks spent in current timed status (warming / resting / job). */
   timerTicks: number;
+  /** Additive (freezing survivors): 'ice' while frozen, 'thawed' once warmed up again. */
+  froze?: 'ice' | 'thawed';
 }
 
 export interface ResourceNodeState {
@@ -150,6 +156,27 @@ export interface GameState {
   portableHeaters?: PortableHeaterState[];
   /** P2 additive (FR-17): created on first use, so other runs keep identical state. */
   hazards?: HazardState;
+  /** Additive (upgrade choice): created when the first building is finished. */
+  upgrades?: { owned: UpgradeId[]; offer: UpgradeId[]; pending: number };
+  /** Additive (wolves): present only on levels that define them. */
+  wolves?: WolfState[];
+}
+
+export interface WolfState {
+  id: string;
+  x: number;
+  y: number;
+  face: MutVec2;
+  mode: WolfMode;
+  /** Ticks in the current mode. */
+  ticks: number;
+  /** Direction of the coming leap, fixed while crouching. */
+  dir?: MutVec2;
+}
+
+function wolvesOf(level: LevelData): Pick<GameState, 'wolves'> {
+  if (!level.wolves || level.wolves.length === 0) return {};
+  return { wolves: level.wolves.map((d) => ({ id: d.id, x: d.x, y: d.y, face: { x: 0, y: 1 }, mode: 'rest', ticks: 0 })) };
 }
 
 function emptyBuildings(): Record<BuildingType, number> {
@@ -215,5 +242,6 @@ export function createInitialState(level: LevelData, startCapacity: number, cond
     objectives: level.objectives.map((o) => ({ id: o.id, complete: false })),
     tutorial: { active: [], completed: [] },
     failure: null,
+    ...wolvesOf(level),
   };
 }

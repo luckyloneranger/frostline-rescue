@@ -1,6 +1,6 @@
 // CONTRACTS-FROZEN: only the integrator may change files in src/contracts/.
 // The renderer/input layer may send ONLY these typed actions to the simulation (spec 11.6).
-import type { WorkerRole } from './common';
+import type { UpgradeId, WorkerRole } from './common';
 
 export type GameAction =
   /** Movement intent vector; each component in [-1, 1], magnitude <= 1. */
@@ -13,6 +13,8 @@ export type GameAction =
   /** Contextual action button (e.g. start blizzard finale early). */
   | { readonly type: 'CONTEXT_ACTION'; readonly targetId?: string }
   | { readonly type: 'ASSIGN_WORKER'; readonly survivorId: string; readonly role: WorkerRole }
+  /** Additive (upgrade choice): take one of the offered upgrades; the world waits until this arrives. */
+  | { readonly type: 'CHOOSE_UPGRADE'; readonly upgrade: UpgradeId }
   | { readonly type: 'PAUSE' }
   | { readonly type: 'RESUME' }
   /** Restore the checkpoint created immediately before the blizzard finale. */
@@ -29,6 +31,7 @@ export const GAME_ACTION_TYPES: readonly GameActionType[] = [
   'BUILD',
   'CONTEXT_ACTION',
   'ASSIGN_WORKER',
+  'CHOOSE_UPGRADE',
   'PAUSE',
   'RESUME',
   'RETRY_FROM_CHECKPOINT',

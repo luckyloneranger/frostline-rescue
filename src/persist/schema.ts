@@ -46,6 +46,8 @@ export interface LevelSummaryStats {
   readonly collapses: number;
   /** P1 additive (owner: product): the optional sled was attached. Absent means not used or no sled. */
   readonly sledUsed?: boolean;
+  /** Additive (star goals): bit per goal reached in this run, see `src/ui/stars.ts`. Absent on levels without stars. */
+  readonly stars?: number;
 }
 
 export interface LevelRecord {
@@ -57,6 +59,8 @@ export interface LevelRecord {
   readonly lastSummary?: LevelSummaryStats;
   /** P1 additive (owner: product): best completion summary by fewest ticks. Absent in v1 saves. */
   readonly bestSummary?: LevelSummaryStats;
+  /** Additive (star goals): every goal ever reached, over all runs. */
+  readonly stars?: number;
 }
 
 export interface ProfileData {
@@ -165,6 +169,8 @@ export function validateSettings(raw: unknown): SettingsData | null {
   };
 }
 
+const isStars = (v: unknown): v is number => isCount(v) && (v as number) <= 7;
+
 /** Summary stats are optional; returns null when absent or invalid. */
 export function validateSummary(raw: unknown): LevelSummaryStats | null {
   if (!isObj(raw)) return null;
@@ -182,6 +188,7 @@ export function validateSummary(raw: unknown): LevelSummaryStats | null {
     collapses: raw.collapses as number,
     // Optional; anything other than `true` is treated as absent.
     ...(raw.sledUsed === true ? { sledUsed: true } : {}),
+    ...(isStars(raw.stars) ? { stars: raw.stars } : {}),
   };
 }
 
@@ -209,6 +216,7 @@ export function validateProfile(raw: unknown): ProfileData | null {
       // A damaged summary is dropped without invalidating the profile.
       ...(lastSummary ? { lastSummary } : {}),
       ...(bestSummary ? { bestSummary } : {}),
+      ...(isStars(r.stars) ? { stars: r.stars } : {}),
     };
   }
   return { completedLevels, lastPlayedLevelId: last as string | null, levels };

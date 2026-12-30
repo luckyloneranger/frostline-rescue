@@ -5,6 +5,7 @@
 // The card model is pure and unit-tested; strings come from src/content/product-strings.ts.
 import { pt } from '../content/product-strings';
 import type { LevelRow } from '../app/shell';
+import { starLine } from './stars';
 import { campConditionText, formatTicks, highlightText } from './summary';
 
 export interface LevelCardLine {
@@ -23,6 +24,8 @@ export interface LevelCardModel {
   readonly status: 'locked' | 'open' | 'done';
   readonly disabled: boolean;
   readonly lines: readonly LevelCardLine[];
+  /** Star goals reached so far, as "\u2605\u2605\u2606"; null on levels without stars or while locked. */
+  readonly stars: string | null;
   /** Best run's highlight, or a short status line (locked, not cleared, no summary yet). */
   readonly footer: string;
   /** Optional sled note for levels that author one (only once the level is unlocked). */
@@ -60,6 +63,7 @@ export function levelCardModel(row: LevelRow): LevelCardModel {
     status,
     disabled: status === 'locked',
     lines,
+    stars: row.hasStars && status !== 'locked' ? starLine(rec?.stars ?? 0) : null,
     footer,
     feature: row.hasSled && status !== 'locked' ? pt('levels.feature.sled') : null,
   };
@@ -75,6 +79,7 @@ const CSS = `
 .fr-level-card:focus-visible{outline:3px solid #1D3142;outline-offset:2px}
 .fr-level-num{font-size:calc(12px*var(--fr-ts,1));font-weight:800;text-transform:uppercase;letter-spacing:.06em;opacity:.7}
 .fr-level-title{font-size:calc(18px*var(--fr-ts,1));font-weight:800}
+.fr-level-stars{font-size:26px;line-height:1;letter-spacing:3px;color:#E09A00}
 .fr-level-tag{font-size:calc(13px*var(--fr-ts,1));font-weight:700;opacity:.85}
 .fr-level-stats{display:grid;grid-template-columns:1fr auto;gap:2px 10px;margin-top:4px;font-size:calc(13px*var(--fr-ts,1))}
 .fr-level-stats span:nth-child(even){font-weight:800;text-align:right}
@@ -110,6 +115,11 @@ export function renderLevelCards(card: HTMLElement, rows: readonly LevelRow[], s
     if (m.disabled) b.setAttribute('disabled', '');
     mk('span', 'fr-level-num', b).textContent = m.numberLabel;
     mk('span', 'fr-level-title', b).textContent = m.title;
+    if (m.stars) {
+      const st = mk('span', 'fr-level-stars', b);
+      st.setAttribute('data-testid', `level-${m.id}-stars`);
+      st.textContent = m.stars;
+    }
     if (m.tagline) mk('span', 'fr-level-tag', b).textContent = m.tagline;
     if (m.lines.length > 0) {
       const stats = mk('span', 'fr-level-stats', b);

@@ -65,6 +65,7 @@ describe('summary stats', () => {
       cachesFound: 1,
       cachesTotal: 4, // Level 1 authors four optional caches
       endFuelFraction: 0.5,
+      stars: 3,
       collapses: 2,
     });
     expect(validateSummary(s)).toEqual(s);

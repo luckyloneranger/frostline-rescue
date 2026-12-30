@@ -5,6 +5,7 @@ import { RESOURCE_TYPES, SIM_TICK_MS, type BuildingType, type ResourceBag } from
 import type { SimSystem, SystemContext } from '../context';
 import { bagTotal, campRadius, canAfford } from '../snapshot';
 import type { GameState, SurvivorState } from '../state';
+import { earnUpgrade } from '../upgrades';
 import { builderAt, gathererTicks, gatherTarget, padUnlocked, stokerTicks, workerStand } from '../worker-jobs';
 
 /** Distance within which the player counts as standing on a build pad. */
@@ -165,6 +166,7 @@ export const stepDepositsAndBuild: SimSystem = (state, ctx) => {
           for (const t of def.opensTiles) opened.add(Math.trunc(t.y) * level.width + Math.trunc(t.x));
           state.openedTiles = [...opened].sort((a, b) => a - b);
         }
+        earnUpgrade(state, level);
         ctx.emit({ type: 'BuildingCompleted', padId: def.id, building: def.building, level: def.level });
       }
       continue;

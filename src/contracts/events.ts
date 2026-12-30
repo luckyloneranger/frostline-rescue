@@ -7,6 +7,7 @@ import type {
   ResourceBag,
   ResourceType,
   SnowDepth,
+  UpgradeId,
   WorkerRole,
 } from './common';
 import type { ActionRejectReason, GameActionType } from './actions';
@@ -32,6 +33,24 @@ export type DomainEvent = EventBase &
     | { readonly type: 'SurvivorCollapsed'; readonly survivorId: string }
     | { readonly type: 'SurvivorRecovered'; readonly survivorId: string }
     | { readonly type: 'PlayerCollapsed' }
+    /** Additive (body heat): the player's warmth just dropped into the danger range. */
+    | { readonly type: 'PlayerChilled' }
+    /** Additive (body heat): the player blacked out in the cold and woke by the fire; the load stayed behind. */
+    | { readonly type: 'PlayerCarriedHome'; readonly dropped: ResourceBag }
+    /** Additive (freezing survivors): someone waiting for rescue iced over. */
+    | { readonly type: 'SurvivorFroze'; readonly survivorId: string }
+    /** Additive (body heat): coal ran short of what the level still needs, so the crew dug some up by the camp. */
+    | { readonly type: 'CoalDugUp'; readonly entityId: string; readonly x: number; readonly y: number; readonly amount: number }
+    /** Additive (wolves). */
+    | { readonly type: 'WolfStalks'; readonly wolfId: string }
+    | { readonly type: 'WolfBit'; readonly wolfId: string }
+    | { readonly type: 'WolfDizzy'; readonly wolfId: string }
+    | { readonly type: 'WolfCaught'; readonly wolfId: string }
+    /** Additive (active blizzard): a gust blew the fire down; `entityId` is the coal that landed at (x, y), if any. */
+    | { readonly type: 'GustHit'; readonly entityId: string | null; readonly x: number; readonly y: number }
+    /** Additive (upgrade choice). */
+    | { readonly type: 'UpgradeOffered'; readonly options: readonly UpgradeId[] }
+    | { readonly type: 'UpgradeChosen'; readonly upgrade: UpgradeId }
     | { readonly type: 'BuildStarted'; readonly padId: string; readonly building: BuildingType; readonly level: number }
     | { readonly type: 'BuildingCompleted'; readonly padId: string; readonly building: BuildingType; readonly level: number }
     | { readonly type: 'ShovelUpgraded'; readonly level: number }

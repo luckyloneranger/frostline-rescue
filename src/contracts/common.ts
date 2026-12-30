@@ -24,6 +24,10 @@ export const BUILDING_TYPES: readonly BuildingType[] = ['furnace', 'shelter', 'w
 export type WorkerRole = 'stoker' | 'cook' | 'builder' | 'gatherer';
 export const WORKER_ROLES: readonly WorkerRole[] = ['stoker', 'cook', 'builder', 'gatherer'];
 
+/** Upgrades the player can pick after finishing a building (one of three offered). */
+export type UpgradeId = 'coat' | 'pack' | 'boots' | 'shovel' | 'hands' | 'embers' | 'crew';
+export const UPGRADE_IDS: readonly UpgradeId[] = ['coat', 'pack', 'boots', 'shovel', 'hands', 'embers', 'crew'];
+
 /** Position in logical tile units (floating point; tile (x,y) spans [x, x+1)). */
 export interface Vec2 {
   readonly x: number;
@@ -58,3 +62,7 @@ export type FailureReason =
   | 'furnace-out' // furnace without fuel for the grace period during a blizzard
   | 'all-collapsed' // every active character collapsed outside the inner zone
   | 'objective-lost'; // level-specific protected objective destroyed or lost
+
+/** Additive (wolves): what a wolf is doing. `caught` is final. */
+export const WOLF_MODES = ['rest', 'stalk', 'crouch', 'leap', 'dizzy', 'home', 'caught'] as const;
+export type WolfMode = (typeof WOLF_MODES)[number];

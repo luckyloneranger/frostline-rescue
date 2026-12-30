@@ -18,6 +18,7 @@ import { buildSnapshot } from './snapshot';
 import { effectiveLevel } from './open-tiles';
 import { createInitialState, type GameState } from './state';
 import { SYSTEM_ORDER } from './systems';
+import { chooseUpgrade, offerUpgrade, upgradedBalance } from './upgrades';
 
 const DT = SIM_TICK_MS / 1000;
 
@@ -96,6 +97,9 @@ export function createSim(options: SimOptions): Sim {
             events.push({ type: 'Resumed', tick: state.tick });
           }
           break;
+        case 'CHOOSE_UPGRADE':
+          if (chooseUpgrade(state, a.upgrade)) events.push({ type: 'UpgradeChosen', tick: state.tick, upgrade: a.upgrade });
+          break;
         case 'RETRY_FROM_CHECKPOINT':
           if (retryCheckpoint) {
             restoreFrom(retryCheckpoint);
@@ -120,13 +124,15 @@ export function createSim(options: SimOptions): Sim {
       }
     }
 
+    // A waiting upgrade choice holds the world still, so choosing never costs warmth or time.
+    if ((state.upgrades?.offer.length ?? 0) > 0) timeFlows = false;
     // Paused, won and failed phases freeze simulation time entirely.
     if (timeFlows) {
       state.tick += 1;
       let checkpointRequested = false;
       const ctx: SystemContext = {
         level: effectiveLevel(level, state.openedTiles, state.hazards?.broken),
-        balance,
+        balance: upgradedBalance(balance, state),
         rng: bindRng(state),
         dt: DT,
         actions: forSystems,
@@ -139,6 +145,7 @@ export function createSim(options: SimOptions): Sim {
       };
       // 2-12. Fixed system order.
       for (const sys of SYSTEM_ORDER) sys.run(state, ctx);
+      offerUpgrade(state, ctx);
       if (checkpointRequested) {
         retryCheckpoint = makeCheckpoint();
         events.push({ type: 'CheckpointCreated', tick: state.tick });

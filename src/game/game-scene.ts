@@ -176,6 +176,7 @@ export class GameScene extends Phaser.Scene {
     this.renderClues(snapshot);
     this.renderSled(snapshot);
     this.renderPortableHeaters(snapshot);
+    this.renderWolves(snapshot);
     this.renderHazards(snapshot);
     this.updateCamera(view);
     this.clampLabels();
@@ -243,6 +244,18 @@ export class GameScene extends Phaser.Scene {
     }
     for (const [id, s] of this.clueSprites) if (!seen.has(id)) s.setVisible(false);
   }
+
+  /** Wolves in this fallback view are a plain marker: red about to leap, green when it can be roped. */
+  private renderWolves(snap: SimSnapshot): void {
+    for (const w of snap.wolves ?? []) {
+      let c = this.wolfMarks.get(w.id);
+      if (!c) this.wolfMarks.set(w.id, (c = this.add.circle(0, 0, TILE_PX * 0.35, 0x5f7391).setStrokeStyle(4, 0x33435e)));
+      const y = w.position.y * TILE_PX;
+      c.setPosition(w.position.x * TILE_PX, y).setDepth(this.entityDepth(y));
+      c.setFillStyle(w.mode === 'crouch' || w.mode === 'leap' ? 0xd92c20 : w.mode === 'dizzy' ? 0x3ddc84 : w.mode === 'caught' ? 0xffa51f : 0x5f7391);
+    }
+  }
+  private readonly wolfMarks = new Map<string, Phaser.GameObjects.Arc>();
 
   /** P2 portable heater (FR-16): pickup / carried / placed sprite plus a warm glow while placed. */
   private renderPortableHeaters(snap: SimSnapshot): void {

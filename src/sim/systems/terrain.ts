@@ -6,7 +6,8 @@
 // single-level relative imports from src/sim (see docs/contract-requests/sim-terrain-resources.md).
 import type { EventPayload, SimSystem, SystemContext } from '../context';
 import { sledSpeedFactor, steerSled } from '../sled';
-import { requirementMet, warmRadii } from '../snapshot';
+import { survivorSignalReady } from '../exposure';
+import { warmRadii } from '../snapshot';
 import type { GameState, MutVec2 } from '../state';
 
 type BalanceConfig = SystemContext['balance'];
@@ -210,16 +211,6 @@ export const stepSnowClearing: SimSystem = (state, ctx) => {
     else p.clearProgress[key] = acc;
   }
 };
-
-/** Whether a survivor's authored signal prerequisite (if any) has been met. */
-function survivorSignalReady(state: GameState, level: LevelData, survivorId: string): boolean {
-  for (const e of level.entities) {
-    if (e.kind === 'survivor' && e.id === survivorId) {
-      return e.signalAfter === undefined || requirementMet(state, e.signalAfter);
-    }
-  }
-  return true;
-}
 
 /**
  * Step 4: reveal authored entities on depth-0 tiles. Resources become collectable; hidden

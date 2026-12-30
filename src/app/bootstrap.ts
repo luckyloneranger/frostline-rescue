@@ -83,6 +83,8 @@ export function bootstrap(parent: HTMLElement): { shell: Shell } {
   let completionRecorded = false;
   /** P1: personal-best line for the completion summary ("First clear!", "New best time!"). */
   let completionNote: string | null = null;
+  /** Star goals of the running level reached before this run was saved. */
+  let starsBefore = 0;
   let settingsFromGame = false;
   let shell: Shell;
   // P2 stage B level editor: a play test runs an edited level through the normal game loop but never
@@ -171,6 +173,7 @@ export function bootstrap(parent: HTMLElement): { shell: Shell } {
       tutorialsEnabled: () => (offCampaign() ? false : shell.tutorialsOn(levelId)),
       replaceWonButtons: true,
       summaryNote: () => completionNote,
+      starsBefore: () => starsBefore,
       extraButtons: (kind) => {
         if (playtest) {
           const back = { id: 'playtest-back', label: pt('editor.playtest.back'), onClick: exitPlaytest };
@@ -222,6 +225,7 @@ export function bootstrap(parent: HTMLElement): { shell: Shell } {
       scene?.setRenderOptions?.({ reducedMotion: shell.settings.reducedMotion, reducedParticles: shell.settings.reducedParticles, highContrast: shell.settings.highContrast, biome, cosmetics: cosmetics.render });
       for (const snap of f.stepped) {
         scene?.ingestStep(snap);
+        hud?.ingestStep(snap);
         audio.playSnapshot(snap);
         if (snap.events.length > 0) telemetry.observeEvents(levelId, snap.events);
         if (!offCampaign() && snap.events.some((e) => e.type === 'CheckpointRestored')) void shell.onCheckpointRetry(levelId);
@@ -241,6 +245,7 @@ export function bootstrap(parent: HTMLElement): { shell: Shell } {
         } else {
         // P1 summary: stats from the final snapshot, compared with the record saved before this run.
         const stats = summaryStats(snap, level, hud?.collapses ?? 0);
+        starsBefore = shell.profile.levels[levelId]?.stars ?? 0;
         completionNote = personalBestNote(stats, shell.profile.levels[levelId]);
         void shell.onLevelCompleted(levelId, snap.tick, stats).then((opts) => {
           completion = opts;
@@ -352,6 +357,7 @@ export function bootstrap(parent: HTMLElement): { shell: Shell } {
     store,
     order: LEVEL_ORDER,
     levelName: (id) => t(getLevel(id)?.nameKey ?? id),
+    levelHasStars: (id) => getLevel(id)?.parSec !== undefined,
     levelHasSled: (id) => getLevel(id)?.sled !== undefined,
     view: screens,
     launch,

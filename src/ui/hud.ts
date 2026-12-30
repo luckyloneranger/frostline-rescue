@@ -1,18 +1,27 @@
 // OWNER: hud-ui-leveldata
 // DOM HUD overlay (spec 7.2, 7.4, 7.5, 5.12; docs/visual-direction.md, Mockup A).
 // Reads ONLY SimSnapshot via the pure HudModel; user choices go out as typed GameActions.
-import type { GameAction, LevelData, SimSnapshot } from '../contracts';
-import { HudTracker, type ButtonView, type HudModel } from './hud-model';
+import { starViews } from './stars';
+import type { GameAction, LevelData, SimSnapshot, UpgradeId } from '../contracts';
+import { HudTracker, noticeFor, type ButtonView, type HudModel } from './hud-model';
 import { computeLayout, PALETTE, RESOURCE_COLORS, RESOURCE_GLYPHS, rectToCss, type Rect } from './layout';
 import { getLocale } from '../i18n/runtime';
 import { t } from './strings';
 import { whiteoutAlpha } from './whiteout';
+import { pt } from '../content/product-strings';
 
 /** Sled HUD icon (art workstream asset, same path as HUD_ICONS.sled in src/game/render-config.ts). */
 const SLED_ICON = 'assets/icons/sled.svg';
 
+/** How long a message about the cold stays up, in simulation ticks (4.5 s). */
+const NOTICE_TICKS = 90;
+const UPGRADE_GUARD_MS = 350;
+const UPGRADE_ICONS: Readonly<Record<UpgradeId, string>> = { coat: 'coat', pack: 'capacity', boots: 'boots', shovel: 'shovel', hands: 'warmth', embers: 'fuel', crew: 'worker' };
+
 export interface Hud {
   update(snapshot: SimSnapshot): void;
+  /** Called for every simulation step, so a message is not missed when several steps share a frame. */
+  ingestStep(snapshot: SimSnapshot): void;
   destroy(): void;
   /** P1: collapses counted this run (resets on restart, rewinds on checkpoint retry). */
   readonly collapses: number;
@@ -27,6 +36,8 @@ export interface HudOptions {
   readonly conditionMax?: number;
   /** Tutorial prompts show only while this returns true (spec 7.3; default true). */
   readonly tutorialsEnabled?: () => boolean;
+  /** Star goals reached in earlier runs of this level, as bits. */
+  readonly starsBefore?: () => number;
   /** Extra buttons for the completion and pause dialogs (shell navigation). */
   readonly extraButtons?: (kind: 'won' | 'paused') => readonly ExtraButton[];
   /** When true the default Replay button of the completion dialog is replaced by the extra buttons. */
@@ -65,6 +76,32 @@ const CSS = `
 .fr-cap-text{font-size:calc(14px*var(--fr-ts,1));font-weight:800;white-space:nowrap}
 .fr-cond{display:flex;align-items:center;justify-content:center;font-size:calc(12px*var(--fr-ts,1));font-weight:800;border-radius:14px}
 .fr-cond[data-low=true]{color:${PALETTE.danger}}
+.fr-cond>*,.fr-cond::before{position:relative}
+.fr-cond::before,.fr-cond>span{z-index:1}
+.fr-warm-fill{position:absolute!important;left:0;top:0;bottom:0;border-radius:inherit;background:linear-gradient(90deg,#FF7A2E,#FFB347);opacity:.8}
+.fr-cond[data-bar=true]{overflow:hidden;font-size:calc(14px*var(--fr-ts,1));border:2px solid rgba(255,255,255,.75);padding:0 8px;text-shadow:0 1px 2px #14283a}
+.fr-cond[data-bar=true][data-low=true]{color:#fff;border-color:#bfe9ff;animation:fr-pulse .45s ease-in-out infinite alternate}
+.fr-cond[data-bar=true][data-low=true] .fr-warm-fill{background:linear-gradient(90deg,#1d6fd1,#58b7ff)}
+.fr-upgrades{display:flex;flex-direction:column;gap:10px;width:min(300px,72vw)}
+.fr-upgrade{pointer-events:auto;display:grid;grid-template-columns:52px 1fr auto;grid-template-rows:auto auto;align-items:center;column-gap:12px;text-align:left;border:0;border-radius:16px;padding:12px;min-height:76px;background:#fff;color:#1D3142;font-family:inherit;cursor:pointer;box-shadow:0 4px 0 #b9cbe0;animation:fr-card .28s ease-out backwards}
+.fr-upgrade:nth-child(2){animation-delay:.07s}.fr-upgrade:nth-child(3){animation-delay:.14s}
+.fr-upgrade:hover,.fr-upgrade:focus-visible{background:#FFF3DB;box-shadow:0 4px 0 ${PALETTE.warmStrong}}
+.fr-upgrade:active{transform:translateY(3px);box-shadow:0 1px 0 #b9cbe0}
+.fr-upgrade img{grid-row:1/3;width:48px;height:48px;background:#DCEBFA;border-radius:13px;padding:7px;box-sizing:border-box}
+.fr-up-title{font-size:calc(18px*var(--fr-ts,1));font-weight:900;align-self:end}
+.fr-up-note{font-size:calc(14px*var(--fr-ts,1));font-weight:700;color:#4a6178;align-self:start;grid-column:2}
+.fr-up-key{grid-row:1/3;grid-column:3;width:26px;height:26px;border-radius:8px;background:#E8EEF5;display:grid;place-items:center;font-size:14px;font-weight:900;color:#4a6178}
+@media (pointer:coarse){.fr-up-key{display:none}}
+.fr-stars{display:flex;flex-direction:column;gap:6px;text-align:left}
+.fr-star{display:flex;align-items:center;gap:10px;font-size:calc(15px*var(--fr-ts,1));font-weight:800}
+.fr-star i{font-style:normal;font-size:30px;line-height:1;color:#5b7189}
+.fr-star[data-on=true] i{color:#FFC93C;animation:fr-star .5s cubic-bezier(.3,1.8,.5,1) backwards}
+.fr-star:nth-child(2) i{animation-delay:.18s}.fr-star:nth-child(3) i{animation-delay:.36s}
+.fr-star[data-on=before] i{color:#c79a2a}
+.fr-star:not([data-on=true]) span{opacity:.75}
+@keyframes fr-star{from{transform:scale(0) rotate(-90deg)}}
+.fr-overlay[data-kind=upgrade]{background:rgba(14,27,38,.55)}
+@keyframes fr-card{from{transform:translateY(26px) scale(.94);opacity:0}}
 .fr-btn{pointer-events:auto;min-width:44px;min-height:44px;border:0;border-radius:14px;font:800 14px Nunito,system-ui,sans-serif;background:${PALETTE.warmStrong};color:#1D3142;cursor:pointer}
 .fr-btn[disabled]{opacity:.45;cursor:not-allowed}
 .fr-btn-secondary{background:#E8EEF5}
@@ -100,7 +137,7 @@ const CSS = `
 .fr-high-contrast .fr-panel,.fr-high-contrast .fr-dialog{background:#000;border:2px solid #fff}
 .fr-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 @keyframes fr-pulse{from{transform:scale(1)}to{transform:scale(1.04)}}
-@media (prefers-reduced-motion: reduce){.fr-capacity[data-state=full]{animation:none}}
+@media (prefers-reduced-motion: reduce){.fr-capacity[data-state=full],.fr-cond[data-bar=true][data-low=true],.fr-upgrade,.fr-star i{animation:none!important}}
 `;
 
 function place(el: HTMLElement, r: Rect): void {
@@ -152,6 +189,8 @@ export function createHud(root: HTMLElement, options: HudOptions = {}): Hud {
 
   const condition = el('div', 'fr-panel fr-cond', hud);
   condition.setAttribute('data-testid', 'hud-condition');
+  const warmFill = el('div', 'fr-warm-fill', condition);
+  const warmText = el('span', '', condition);
 
   const capacity = el('div', 'fr-panel fr-capacity', hud);
   capacity.setAttribute('data-testid', 'hud-capacity');
@@ -262,6 +301,30 @@ export function createHud(root: HTMLElement, options: HudOptions = {}): Hud {
     const dialog = el('div', 'fr-dialog', overlay);
     const h = el('h2', 'fr-title', dialog);
     h.textContent = o.title;
+    if (o.kind === 'upgrade') {
+      const list = el('div', 'fr-upgrades', dialog);
+      o.cards.forEach((c, i) => {
+        const action = o.buttons[i]?.action;
+        const card = el('button', 'fr-upgrade', list);
+        card.setAttribute('type', 'button');
+        card.setAttribute('data-testid', `hud-upgrade-${c.id}`);
+        const img = el('img', '', card);
+        img.setAttribute('src', `assets/icons/${UPGRADE_ICONS[c.id]}.svg`);
+        img.setAttribute('alt', '');
+        el('span', 'fr-up-title', card).textContent = c.title;
+        const key = el('span', 'fr-up-key', card);
+        key.textContent = String(i + 1);
+        key.setAttribute('aria-hidden', 'true');
+        el('span', 'fr-up-note', card).textContent = c.note;
+        // The cards appear while the player is steering, so the first moment ignores taps.
+        card.setAttribute('disabled', '');
+        setTimeout(() => card.removeAttribute('disabled'), UPGRADE_GUARD_MS);
+        card.addEventListener('click', () => {
+          if (action) dispatch(action);
+        });
+      });
+      return;
+    }
     if (o.kind === 'failure') {
       const cause = el('div', 'fr-cause', dialog);
       cause.setAttribute('data-testid', 'hud-failure-cause');
@@ -270,6 +333,20 @@ export function createHud(root: HTMLElement, options: HudOptions = {}): Hud {
       hint.textContent = o.hint;
     } else if (o.kind === 'won') {
       // P1 summary (spec 7.5): rescued, time, optional caches, camp condition, highlight.
+      if (o.parSec && o.summary.stars !== undefined) {
+        const list = el('div', 'fr-stars', dialog);
+        list.setAttribute('data-testid', 'hud-stars');
+        for (const s of starViews(o.summary.stars, options.starsBefore?.() ?? 0, o.parSec)) {
+          const row = el('div', 'fr-star', list);
+          row.setAttribute('data-on', s.earned ? 'true' : s.before ? 'before' : 'false');
+          row.setAttribute('data-testid', `hud-star-${s.id}`);
+          const icon = el('i', '', row);
+          icon.textContent = s.earned || s.before ? '\u2605' : '\u2606';
+          icon.setAttribute('aria-label', pt(s.earned || s.before ? 'stars.done' : 'stars.open'));
+          icon.setAttribute('role', 'img');
+          el('span', '', row).textContent = s.label;
+        }
+      }
       const dl = el('dl', 'fr-summary', dialog);
       dl.setAttribute('data-testid', 'hud-summary');
       for (const r of o.rows) {
@@ -346,9 +423,14 @@ export function createHud(root: HTMLElement, options: HudOptions = {}): Hud {
 
     condition.hidden = m.condition === null;
     if (m.condition) {
-      place(condition, layout.condition);
-      const arrow = m.condition.trend === 'declining' ? '\u2193' : '\u2191';
-      condition.textContent = `${t('hud.condition')} ${Math.round(m.condition.value)} ${arrow}`;
+      const bar = m.condition.ratio !== undefined;
+      place(condition, bar ? layout.warmth : layout.condition);
+      condition.setAttribute('data-bar', String(bar));
+      warmFill.hidden = !bar;
+      warmFill.style.setProperty('width', `${Math.round((m.condition.ratio ?? 0) * 100)}%`);
+      const arrow = m.condition.trend === 'steady' ? '' : m.condition.trend === 'declining' ? ' \u2193' : ' \u2191';
+      const name = bar && m.condition.low && m.condition.trend === 'declining' ? pt('cold.danger') : t('hud.condition');
+      warmText.textContent = `${name} ${Math.round(m.condition.value)}${arrow}`;
       condition.setAttribute('data-trend', m.condition.trend);
       condition.setAttribute('data-low', String(m.condition.low));
     }
@@ -407,6 +489,23 @@ export function createHud(root: HTMLElement, options: HudOptions = {}): Hud {
     renderOverlay(m);
   }
 
+  // Number keys pick an upgrade card, so the choice never needs a pointer.
+  const onKey = (e: KeyboardEvent): void => {
+    const n = /^(?:Digit|Numpad)([1-3])$/.exec(e.code)?.[1];
+    if (!n || e.repeat || lastModel?.overlay?.kind !== 'upgrade') return;
+    overlay.querySelectorAll<HTMLButtonElement>('.fr-upgrade')[Number(n) - 1]?.click();
+  };
+  const view = doc.defaultView ?? null;
+  view?.addEventListener('keydown', onKey);
+
+  let notice = '';
+  let noticeUntil = 0;
+  let toldAboutCold = false;
+  const say = (text: string, tick: number): void => {
+    notice = text;
+    noticeUntil = tick + NOTICE_TICKS;
+  };
+
   function renderExtras(snapshot: SimSnapshot): void {
     whiteout.style.setProperty('opacity', String(whiteoutAlpha(options.level ?? null, snapshot)));
     let text = '';
@@ -416,6 +515,9 @@ export function createHud(root: HTMLElement, options: HudOptions = {}): Hud {
       const def = id ? options.level?.tutorials.find((x) => x.id === id) : undefined;
       if (def) text = t(def.textKey);
     }
+    // A restart or a checkpoint rewinds the clock; drop messages from the abandoned run.
+    if (snapshot.tick > noticeUntil || snapshot.tick < noticeUntil - NOTICE_TICKS) notice = '';
+    if (showing && notice && !snapshot.upgrades?.offer) text = notice;
     prompt.textContent = text;
     prompt.hidden = text === '';
   }
@@ -428,7 +530,16 @@ export function createHud(root: HTMLElement, options: HudOptions = {}): Hud {
       lastModel = m;
       render(m);
     },
+    ingestStep(snapshot: SimSnapshot): void {
+      const text = noticeFor(snapshot);
+      if (text) say(text, snapshot.tick);
+      else if (snapshot.cold?.losing && !toldAboutCold) {
+        toldAboutCold = true;
+        if (snapshot.tick < 20 * 60 && (options.tutorialsEnabled?.() ?? true)) say(pt('cold.lead'), snapshot.tick);
+      }
+    },
     destroy(): void {
+      view?.removeEventListener('keydown', onKey);
       hud.remove();
     },
     get collapses(): number {

@@ -63,6 +63,8 @@ Audio provenance is owned by the audio workstream (`docs/p1/audio.md`).
 | `public/assets/icons/scrap.svg` | hud-icon | `tools/art/gen-art.mjs` | Node.js stdlib, hand-authored SVG | 2026-12-29 | Original, project-owned |
 | `public/assets/icons/survivor.svg` | hud-icon | `tools/art/gen-art.mjs` | Node.js stdlib, hand-authored SVG | 2026-12-29 | Original, project-owned |
 | `public/assets/icons/worker.svg` | hud-icon | `tools/art/gen-art.mjs` | Node.js stdlib, hand-authored SVG | 2026-12-29 | Original, project-owned |
+| `public/assets/icons/coat.svg` | hud-icon | `tools/art/gen-art.mjs` | Node.js stdlib, hand-authored SVG | 2026-12-29 | Original, project-owned |
+| `public/assets/icons/boots.svg` | hud-icon | `tools/art/gen-art.mjs` | Node.js stdlib, hand-authored SVG | 2026-12-29 | Original, project-owned |
 | `public/assets/icons/warmth.svg` | hud-icon | `tools/art/gen-art.mjs` | Node.js stdlib, hand-authored SVG | 2026-12-29 | Original, project-owned |
 | `public/assets/icons/fuel.svg` | hud-icon | `tools/art/gen-art.mjs` | Node.js stdlib, hand-authored SVG | 2026-12-29 | Original, project-owned |
 | `public/assets/icons/blizzard.svg` | hud-icon | `tools/art/gen-art.mjs` | Node.js stdlib, hand-authored SVG | 2026-12-29 | Original, project-owned |

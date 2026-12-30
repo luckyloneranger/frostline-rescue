@@ -207,7 +207,7 @@ const LEVEL_REQUIRED = [
   'schemaVersion', 'id', 'nameKey', 'width', 'height', 'collision', 'snow', 'playerSpawn', 'camp', 'entities', 'pads',
   'objectives', 'completionObjectives', 'weather', 'tutorials', 'cameraBounds', 'rngSeed',
 ] as const;
-const LEVEL_OPTIONAL = ['heaters', 'sled', 'portableHeaters', 'fragileIce', 'avalancheZones', 'biome', 'rope'] as const;
+const LEVEL_OPTIONAL = ['heaters', 'sled', 'portableHeaters', 'fragileIce', 'avalancheZones', 'biome', 'rope', 'exposure', 'upgrades', 'wolves', 'gusts', 'parSec'] as const;
 
 /** Strict structural parse of a LevelData value. Throws Fail; use `checkLevel` for a result. */
 function parseLevel(v: unknown, path: string): LevelData {
@@ -304,6 +304,11 @@ function parseLevel(v: unknown, path: string): LevelData {
   }
   if (has(o, 'biome')) level.biome = id(o.biome, `${path}.biome`);
   if (has(o, 'rope')) level.rope = point(o.rope, `${path}.rope`);
+  if (has(o, 'exposure')) level.exposure = num(o.exposure, `${path}.exposure`, 0, 5);
+  if (has(o, 'upgrades')) level.upgrades = bool(o.upgrades, `${path}.upgrades`);
+  if (has(o, 'wolves')) level.wolves = placedWithRequires(o.wolves, `${path}.wolves`, true).map(({ base }) => ({ ...base, requires: base.requires ?? [] }));
+  if (has(o, 'gusts')) level.gusts = bool(o.gusts, `${path}.gusts`);
+  if (has(o, 'parSec')) level.parSec = num(o.parSec, `${path}.parSec`, 1, 86400);
   const total = countObjects(level);
   if (total > EDITOR_LIMITS.maxObjects) fail('too-many-objects', path, `more than ${EDITOR_LIMITS.maxObjects} objects`);
   return level;
@@ -312,7 +317,7 @@ function parseLevel(v: unknown, path: string): LevelData {
 /** Placed and authored objects counted against `EDITOR_LIMITS.maxObjects`. */
 export function countObjects(level: LevelData): number {
   return level.entities.length + level.pads.length + level.objectives.length + level.tutorials.length + (level.heaters?.length ?? 0)
-    + (level.portableHeaters?.length ?? 0) + (level.fragileIce?.length ?? 0) + (level.avalancheZones?.length ?? 0) + (level.sled ? 1 : 0);
+    + (level.portableHeaters?.length ?? 0) + (level.fragileIce?.length ?? 0) + (level.avalancheZones?.length ?? 0) + (level.sled ? 1 : 0) + (level.wolves?.length ?? 0);
 }
 
 /** Strict structural check of an in-memory LevelData-shaped value (no envelope). Returns a fresh copy. */

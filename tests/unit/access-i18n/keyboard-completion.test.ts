@@ -93,7 +93,8 @@ class KeyboardPlayer {
       } else if (a.type === 'CONTEXT_ACTION') {
         this.ctrl.keyDown('Space');
         this.ctrl.keyUp('Space');
-      } else if (a.type === 'ASSIGN_WORKER') extra.push(a); // role button: Tab to it, press Enter
+      } else if (a.type === 'CHOOSE_UPGRADE') extra.push(a); // number keys 1 to 3 (tests/unit/hud-level/upgrade-hud.test.ts)
+      else if (a.type === 'ASSIGN_WORKER') extra.push(a); // role button: Tab to it, press Enter
       else throw new Error(`bot used an action with no keyboard path: ${a.type}`);
     }
     const out = [...this.ctrl.poll(), ...extra];
@@ -113,7 +114,7 @@ describe('keyboard-only completion', () => {
       for (let t = 0; t < 20 * 60 * 25 && snap.phase !== 'won' && snap.phase !== 'failed'; t++) snap = sim.step(kb.translate(snap, bot.act(snap)));
       expect(snap.failure?.reason ?? null).toBeNull();
       expect(snap.phase).toBe('won');
-      for (const type of kb.produced) expect(['MOVE', 'STOP_MOVE', 'CONTEXT_ACTION', 'ASSIGN_WORKER']).toContain(type);
+      for (const type of kb.produced) expect(['MOVE', 'STOP_MOVE', 'CONTEXT_ACTION', 'ASSIGN_WORKER', 'CHOOSE_UPGRADE']).toContain(type);
     });
   }
 });

@@ -50,7 +50,7 @@ describe('Level 2 integrated playthrough', () => {
     expect(snap.survivors.find((s) => s.id === 'survivor-tomas')?.role).toBe('cook');
     expect(snap.camp.pads.every((p) => p.state === 'built')).toBe(true);
     expect(snap.camp.buildings.workshop).toBe(2);
-    expect(r.maxCapacity).toBe(12);
+    expect(r.maxCapacity).toBe(12 + (r.snap.upgrades?.owned.includes('pack') ? 4 : 0)); // Workshop 2, plus the backpack upgrade if picked
     expect(snap.player.shovelLevel).toBe(3);
     expect(snap.camp.meals).toBeGreaterThanOrEqual(5);
     expect(snap.objectives.every((o) => o.complete)).toBe(true);

@@ -118,13 +118,13 @@ export const LEVEL_2: LevelData = {
     { kind: 'resource', id: 'wood-central', x: 6.5, y: 9.5, resource: 'wood', amount: 4, mandatory: true },
 
     // North-west area (reached by either route).
-    { kind: 'survivor', id: 'survivor-tomas', x: 4.5, y: 4.5, condition: 35, mandatory: true, signalAfter: 'pad-furnace-1' },
+    { kind: 'survivor', id: 'survivor-tomas', x: 4.5, y: 4.5, condition: 65, mandatory: true, signalAfter: 'pad-furnace-1' },
     { kind: 'resource', id: 'wood-nw', x: 6.5, y: 2.5, resource: 'wood', amount: 5, mandatory: true },
     { kind: 'resource', id: 'scrap-nw', x: 2.5, y: 3.5, resource: 'scrap', amount: 3, mandatory: true },
     { kind: 'resource', id: 'coal-nw', x: 2.5, y: 7.5, resource: 'coal', amount: 3, mandatory: true },
 
     // North-east area (only across the repaired bridge).
-    { kind: 'survivor', id: 'survivor-bruno', x: 12.5, y: 4.5, condition: 30, mandatory: true, signalAfter: 'pad-bridge' },
+    { kind: 'survivor', id: 'survivor-bruno', x: 12.5, y: 4.5, condition: 60, mandatory: true, signalAfter: 'pad-bridge' },
     { kind: 'resource', id: 'wood-ne', x: 10.5, y: 2.5, resource: 'wood', amount: 4, mandatory: true },
     { kind: 'resource', id: 'scrap-ne', x: 13.5, y: 8.5, resource: 'scrap', amount: 3, mandatory: true },
     { kind: 'resource', id: 'food-ne', x: 13.5, y: 2.5, resource: 'food', amount: 3, mandatory: true },
@@ -200,6 +200,16 @@ export const LEVEL_2: LevelData = {
   ],
   cameraBounds: { x: 0, y: 0, width: 16, height: 26 },
   rngSeed: 20261230,
+  // Constant cold outside the warm zones, and an upgrade choice after each building.
+  exposure: 1.1,
+  upgrades: true,
+  // Wolves to catch with the rope, gusts in the finale, and the time for the third star.
+  wolves: [
+    { id: 'wolf-ridge', x: 6.5, y: 6.5, requires: ['pad-workshop-1'] },
+    { id: 'wolf-bank', x: 13.5, y: 5.5, requires: ['pad-bridge'] },
+  ],
+  gusts: true,
+  parSec: 390,
   // P1 optional sled (P1-6): parked in the cleared hollow west of the workshop, usable once
   // Workshop 1 is built. Off every mandatory path: no objective, pad or survivor depends on it,
   // and the scripted completion never touches it (tests/unit/product/sled.test.ts).

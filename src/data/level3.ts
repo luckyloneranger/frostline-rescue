@@ -134,8 +134,8 @@ const BASE: LevelData = {
     { kind: 'resource', id: 'coal-station-north', x: 11.5, y: 4.5, resource: 'coal', amount: 4, mandatory: true },
     { kind: 'resource', id: 'scrap-station-nw', x: 2.5, y: 2.5, resource: 'scrap', amount: 3, mandatory: true },
     { kind: 'resource', id: 'scrap-station-east', x: 13.5, y: 6.5, resource: 'scrap', amount: 3, mandatory: true },
-    { kind: 'survivor', id: 'survivor-anka', x: 3.5, y: 4.5, condition: 35, mandatory: true },
-    { kind: 'survivor', id: 'survivor-bram', x: 12.5, y: 3.5, condition: 30, mandatory: true, signalAfter: 'pad-signal-tower' },
+    { kind: 'survivor', id: 'survivor-anka', x: 3.5, y: 4.5, condition: 75, mandatory: true },
+    { kind: 'survivor', id: 'survivor-bram', x: 12.5, y: 3.5, condition: 50, mandatory: true, signalAfter: 'pad-signal-tower' },
 
     // Optional caches (completion screen "optional caches found").
     { kind: 'resource', id: 'food-cache-main', x: 1.5, y: 14.5, resource: 'food', amount: 3, mandatory: false },
@@ -182,6 +182,16 @@ const BASE: LevelData = {
   ],
   cameraBounds: { x: 0, y: 0, width: 16, height: 28 },
   rngSeed: 20261231,
+  // Constant cold outside the warm zones, and an upgrade choice after each building.
+  exposure: 1.2,
+  upgrades: true,
+  // Wolves to catch with the rope, gusts in the finale, and the time for the third star.
+  wolves: [
+    { id: 'wolf-pass', x: 9.5, y: 14.5, requires: ['pad-workshop-1'] },
+    { id: 'wolf-station', x: 10.5, y: 8.5, requires: ['pad-signal-tower'] },
+  ],
+  gusts: true,
+  parSec: 360,
 };
 
 export const LEVEL_3: LevelData = {
