@@ -6,9 +6,10 @@ import { strokeAt, strokePose, type StrokePose } from './dig';
 import { Gait, HIP, KNEE, runShare, solveLeg, Spring, wrapAngle, type LegPose } from './gait';
 import { ball, box, clamp01, cyl, ease, furRing, hash, Kit, loft, paint, ring, sculpt, wobble } from './kit';
 import { heaveCurve, RopeHands } from './heave';
+import { peoplePose, type PeoplePose } from './people';
 import { surfaceMaterial } from './surfaces';
 
-export type Pose = 'idle' | 'run' | 'dig' | 'help' | 'warm' | 'work' | 'stir' | 'cheer' | 'down' | 'ride' | 'sit';
+export type Pose = 'idle' | 'run' | 'dig' | 'help' | 'warm' | 'work' | 'stir' | 'cheer' | 'down' | 'ride' | 'sit' | PeoplePose;
 
 export interface Outfit {
   readonly coat: number;
@@ -263,7 +264,9 @@ const CARRY = Math.PI / 2 - 1.15;
 /** The body leans from the hips, not from the feet. */
 const PIVOT = 0.34;
 /** In these poses the legs are swung freely; in all others the feet stand on the ground. */
-const LOOSE: ReadonlySet<Pose> = new Set<Pose>(['help', 'cheer', 'down', 'ride', 'sit']);
+const LOOSE: ReadonlySet<Pose> = new Set<Pose>(['help', 'cheer', 'down', 'ride', 'sit', 'buried', 'scramble', 'thanks', 'huzzah']);
+/** Jumps: the feet leave the ground with the body. */
+const JUMPS: ReadonlySet<Pose> = new Set<Pose>(['cheer', 'thanks', 'huzzah']);
 
 const V = new THREE.Vector3();
 const HAND = new THREE.Vector3();
@@ -332,6 +335,10 @@ export class Figure {
   pose: Pose = 'idle';
   /** 0 = healthy colours, 1 = frozen blue. */
   frost = 0;
+  /** Clock (seconds) and amount 0..1 for the poses in people.ts. */
+  readonly act = { t: 0, k: 0 };
+  /** Turn of the head on top of the pose, for looking at someone (radians). */
+  look = 0;
   readonly body = new THREE.Group();
   readonly head = new THREE.Group();
   readonly armL = new THREE.Group();
@@ -508,6 +515,8 @@ export class Figure {
     let headY = 0;
     let fall = 0;
     let sit = 0;
+    /** Reaching poses keep their reach with reduced motion. */
+    let full = this.pose === 'help' || this.pose === 'cheer';
     // Elbows (negative bends the hand up and forward) and knees.
     let eL = -0.3;
     let eR = -0.3;
@@ -599,6 +608,16 @@ export class Figure {
         bodyY = Math.abs(s) * 0.035;
         roll = s * 0.05;
         break;
+      case 'buried':
+      case 'scramble':
+      case 'hug':
+      case 'offer':
+      case 'thanks':
+      case 'greet':
+      case 'huzzah':
+        ({ legs, kL, kR, sit, aLx, aRx, aLz, aRz, eL, eR, bodyY, lean, roll, headY } = peoplePose(this.pose, this.act.t, this.act.k));
+        full = true;
+        break;
       case 'down':
         fall = 1;
         aLz = -1.1;
@@ -643,7 +662,7 @@ export class Figure {
       aRz = -0.2;
       eL = eR = -0.7;
     }
-    if (this.jobParts[1]) this.jobParts[1].visible = !holding && this.pose !== 'cheer' && this.pose !== 'down';
+    if (this.jobParts[1]) this.jobParts[1].visible = !holding && this.pose !== 'cheer' && this.pose !== 'greet' && this.pose !== 'down';
     if (this.frost > 0.3 && this.pose !== 'down') roll += Math.sin(this.phase * 16) * 0.02 * amp;
     // Shovelling: the stroke is timed from outside for the hero; others keep their own steady beat.
     if (this.stroke !== null) this.u = this.stroke;
@@ -671,7 +690,7 @@ export class Figure {
     headX = -lean * 0.7 - (this.pose === 'down' ? 0 : 0.16) + lunge * 0.4 + jar * 1.2;
     headY += Math.max(-0.7, Math.min(0.7, this.turn * 0.8)) - twist * 0.8;
     const fk = this.fk;
-    const flex = this.pose === 'help' || this.pose === 'cheer' ? 1 : 0.4 + 0.6 * amp;
+    const flex = full ? 1 : 0.4 + 0.6 * amp;
     const set = (i: number, v: number): number => (fk[i] = ease(fk[i]!, v, 22, dt));
     // The upper arm gives way by half of what the elbow bends, so hands stay where the pose puts them.
     this.armL.rotation.set(set(0, (aLx - eL * 0.5) * flex), 0, set(1, aLz));
@@ -685,7 +704,7 @@ export class Figure {
     set(9, kR * flex);
     this.loose = ease(this.loose, LOOSE.has(this.pose) ? 1 : 0, 14, dt);
     // Jumping for joy takes the feet off the ground.
-    const hop = this.pose === 'cheer' ? bodyY * amp : 0;
+    const hop = JUMPS.has(this.pose) ? bodyY * amp : 0;
     for (const i of [0, 1] as const) {
       const leg = i ? this.legR : this.legL;
       const x = (i ? 0.098 : -0.098) + shift * 0.8;
@@ -705,7 +724,7 @@ export class Figure {
     this.lifted = ease(this.lifted, hipY - HIP, 40, dt);
     body.position.set(shift + Math.sin(body.rotation.z) * PIVOT, this.lifted + PIVOT * (1 - Math.cos(bend)), push - Math.sin(bend) * PIVOT);
     this.head.rotation.x = ease(this.head.rotation.x, headX, 14, dt);
-    this.head.rotation.y = ease(this.head.rotation.y, headY * amp, 9, dt);
+    this.head.rotation.y = ease(this.head.rotation.y, headY * amp + this.look, 9, dt);
     this.root.rotation.x = ease(this.root.rotation.x, fall * -1.35, 9, dt);
     this.root.rotation.order = 'YXZ';
     // The tower of goods lags behind the movement and swings back.
@@ -719,7 +738,7 @@ export class Figure {
     this.ropeHands.on(this.roped && (this.pose === 'run' || this.pose === 'idle'), this.pose === 'idle' ? 1 : 0, dt);
     // After the rope: a yank takes both hands, and the shovel goes along in the right one.
     this.holdShovel(dt, w, 1 - heaveCurve(this.ropeHands.heave).weight, digs, dug, jar);
-    if (this.tool) this.tool.visible = this.pose !== 'cheer' && this.pose !== 'down';
+    if (this.tool) this.tool.visible = this.pose !== 'cheer' && this.pose !== 'offer' && this.pose !== 'down';
     this.material.color.lerpColors(this.white, this.ice, clamp01(this.frost) * 0.6);
   }
 

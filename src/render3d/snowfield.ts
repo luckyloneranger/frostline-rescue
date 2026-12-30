@@ -14,7 +14,7 @@ const STEP_Z = 0.346;
 const MARGIN = 9;
 const FULL = 1.5;
 /** Visible pillar height for snow depth 0..3 (tiles). */
-const HEIGHT = [0, 0.48, 0.8, 1.12] as const;
+export const HEIGHT = [0, 0.48, 0.8, 1.12] as const;
 const MAX_VISIBLE = 3200;
 /** How long a pillar visibly gives way before it breaks. */
 const CRUMBLE_SEC = 0.12;

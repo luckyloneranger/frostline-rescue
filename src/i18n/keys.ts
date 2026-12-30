@@ -247,6 +247,7 @@ export const MESSAGE_KEYS = [
   'fail.swept.title',
   'world.ripBig',
   'world.ripHuge',
+  'world.thanks',
   'save.mapChanged',
   'stars.survive',
   'stars.everyone',

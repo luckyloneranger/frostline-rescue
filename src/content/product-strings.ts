@@ -146,6 +146,7 @@ export const PRODUCT_STRINGS_EN: Readonly<Record<string, string>> = {
   'fail.swept.title': 'Buried',
   'world.ripBig': 'BIG LOOP!',
   'world.ripHuge': 'HUGE LOOP!',
+  'world.thanks': 'Thank you!',
   'save.mapChanged': 'The level you saved has changed since, so it will start fresh.',
   'stars.survive': 'Survive the blizzard',
   'stars.everyone': 'Save everyone before they freeze',
