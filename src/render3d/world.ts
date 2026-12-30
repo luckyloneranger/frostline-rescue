@@ -11,6 +11,7 @@ import { pt } from '../content/product-strings';
 import { COAL_PILE } from '../sim/worker-jobs';
 import { tk } from '../ui/strings';
 import { dotTexture, Flame, Footprints, Halo, haloTexture, Particles, ProgressRing, Rope, Snowfall } from './effects';
+import { DigRhythm, DigStroke, THROW_AT } from './dig';
 import { Figure, HERO_OUTFIT, OUTFITS, SURVIVOR_OUTFITS, type Pose } from './figure';
 import { FinaleView, isParty, RUN_SLED, seatOf } from './finale';
 import { Bridge, heaterModel, sledMesh } from './gear';
@@ -134,13 +135,16 @@ export class World3D {
   private readonly ledger = createCueLedger();
   private opts: RenderOptions = { reducedMotion: false, reducedParticles: false };
   private readonly steps = new StepBlend<SimSnapshot>();
-  private readonly heroAt = { x: 0, z: 0, speed: 0 };
+  private readonly heroAt = { x: 0, z: 0, vx: 0, vz: 0, speed: 0 };
   private readonly roped = new Set<number>();
   private readonly focus = new THREE.Vector3();
   private readonly v = new THREE.Vector3();
   private started = false;
   private time = 0;
   private digUntil = 0;
+  private skid = 0;
+  private readonly rhythm: DigRhythm;
+  private readonly stroke: DigStroke;
   private shake = 0;
   /** 1 when a big loop rips out, fading: the camera jumps in, then eases back. */
   private punch = 0;
@@ -158,6 +162,8 @@ export class World3D {
   private viewH = 1;
 
   constructor(parent: HTMLElement, private readonly level: LevelData) {
+    this.rhythm = new DigRhythm(level);
+    this.stroke = new DigStroke(this.rhythm);
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.canvas = this.renderer.domElement;
     this.canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block';
@@ -276,11 +282,14 @@ export class World3D {
   ingestStep(s: SimSnapshot): void {
     if (this.steps.push(s)) this.reset(s);
     if (!this.ledger.claim(s.tick)) return;
+    this.rhythm.step(s);
+    this.stroke.aim(s, this.heroAt.vx, this.heroAt.vz);
     const particles = !this.opts.reducedParticles;
     for (const e of s.events) {
       switch (e.type) {
         case 'SnowDepthReduced':
-          this.digUntil = this.time + 0.6;
+          // Layers that give way between two strokes still shake the shovel.
+          if (this.hero.pose === 'dig' && this.stroke.target?.tick !== s.tick) this.hero.jolt(0.35);
           if (particles) this.puffs.burst(e.x + 0.5, 0.4, e.y + 0.5, { count: 5, color: 0xffffff, speed: 2.1, up: 2.6, size: 0.1, life: 0.55, spread: 0.4 });
           break;
         case 'IceStageChanged':
@@ -420,7 +429,7 @@ export class World3D {
     this.snow.sync(s.snow, this.roped, px, pz, motion && !this.opts.reducedParticles);
     this.roped.clear();
 
-    this.updateHero(s, px, pz, adt, motion);
+    this.updateHero(s, px, pz, adt, alpha, motion);
     this.updateFolk(s, alpha, adt, motion);
     this.updateWolves(s, alpha, adt, motion);
     this.updateCamp(s, adt, motion);
@@ -666,10 +675,12 @@ export class World3D {
     if (!this.started || Math.hypot(x - h.x, z - h.z) > 1.2) {
       h.x = x;
       h.z = z;
-      h.speed = 0;
+      h.speed = h.vx = h.vz = 0;
     } else if (dt > 0) {
       const nx = ease(h.x, x, 26, dt);
       const nz = ease(h.z, z, 26, dt);
+      h.vx = ease(h.vx, (nx - h.x) / dt, 20, dt);
+      h.vz = ease(h.vz, (nz - h.z) / dt, 20, dt);
       h.speed = ease(h.speed, Math.hypot(nx - h.x, nz - h.z) / dt, 12, dt);
       h.x = nx;
       h.z = nz;
@@ -679,7 +690,7 @@ export class World3D {
 
   // ------------------------------------------------------------------ hero and carried goods
 
-  private updateHero(s: SimSnapshot, x: number, z: number, dt: number, motion: boolean): void {
+  private updateHero(s: SimSnapshot, x: number, z: number, dt: number, alpha: number, motion: boolean): void {
     const h = this.hero;
     h.root.position.set(x, 0, z);
     const p = s.player;
@@ -690,8 +701,13 @@ export class World3D {
     if (s.phase === 'won') pose = 'cheer';
     else if (p.collapsed) pose = 'down';
     else if (riding) pose = 'ride';
-    else if (p.moving) pose = this.time < this.digUntil || inSnow ? 'dig' : 'run';
+    else {
+      // Snow is about to give way in reach of the shovel, also while standing in front of it.
+      if (this.stroke.target || (p.moving && inSnow)) this.digUntil = this.time + 0.3;
+      pose = this.time < this.digUntil ? 'dig' : p.moving ? 'run' : 'idle';
+    }
     h.pose = pose;
+    this.swingShovel(s, x, z, dt, alpha);
     h.frost = p.collapsed ? 1 : clamp01((35 - p.condition) / 35);
     if (!p.collapsed) h.face(p.facing.x, p.facing.y, dt);
     const speed = this.heroAt.speed;
@@ -713,16 +729,53 @@ export class World3D {
         const c = i % 3;
         it.mesh.position.set(0, ease(it.mesh.position.y, 0.36 + rows[c]!, 18, dt), (c - 1) * 0.32 - 0.03);
         rows[c] = rows[c]! + STACK_STEP[it.r];
-      } else it.mesh.position.set(0, ease(it.mesh.position.y, y, 18, dt), 0);
+      } else {
+        // The higher in the tower, the further it bends.
+        const b = Math.min(1.6, y * y);
+        it.mesh.position.set(h.sway.x * b, ease(it.mesh.position.y, y, 18, dt), h.sway.z * b);
+      }
       it.mesh.rotation.y = (hash(i + 2) - 0.5) * 0.25;
       y += STACK_STEP[it.r];
     });
+    // Snow sprays from the boots when a run is braked hard.
+    this.skid = Math.max(0, this.skid - dt);
+    if (h.braking > 1.9 && this.skid <= 0 && pose !== 'dig' && !riding && !this.opts.reducedParticles && motion) {
+      this.skid = 0.5;
+      this.puffs.burst(x + p.facing.x * 0.3, 0.04, z + p.facing.y * 0.3, { count: 5, color: 0xf2f8ff, speed: 1.3, up: 1.5, size: 0.1, life: 0.45, spread: 0.12 });
+    }
     if (p.moving && !inSnow && !this.opts.reducedParticles && motion) {
       this.emit += dt;
       if (this.emit > 0.13) {
         this.emit = 0;
         this.puffs.burst(x, 0.03, z, { count: 1, color: 0xf2f8ff, speed: 0.5, up: 0.8, size: 0.09, life: 0.45, gravity: 1.5 });
       }
+    }
+  }
+
+  /** Times the shovel stroke so the blade lands as the snow breaks, and throws a little snow aside. */
+  private swingShovel(s: SimSnapshot, x: number, z: number, dt: number, alpha: number): void {
+    const h = this.hero;
+    const k = this.stroke;
+    const t = k.target;
+    if (t) {
+      // Strike toward the square that is giving way.
+      const f = s.player.facing;
+      const dx = (t.tile % s.width) + 0.5 - x;
+      const dz = Math.floor(t.tile / s.width) + 0.5 - z;
+      h.aim = Math.max(-0.45, Math.min(0.45, Math.atan2(dx * f.y - dz * f.x, Math.max(0.6, dx * f.x + dz * f.y))));
+    }
+    const was = k.u;
+    if (k.update(dt, s.tick, s.tick + alpha) && h.pose === 'dig') {
+      h.jolt(1);
+      if (!this.opts.reducedParticles) {
+        const at = h.bladePoint(this.v);
+        this.puffs.burst(at.x, 0.45, at.z, { count: 3, color: 0xffffff, speed: 1, up: 2.6, size: 0.08, life: 0.4, spread: 0.12 });
+      }
+    }
+    h.stroke = k.u;
+    if (h.pose === 'dig' && was < THROW_AT && k.u >= THROW_AT && !this.opts.reducedParticles) {
+      const at = h.bladePoint(this.v);
+      this.puffs.burst(at.x, at.y, at.z, { count: 4, color: 0xffffff, speed: 1.2, up: 2.2, size: 0.1, life: 0.5, spread: 0.1 });
     }
   }
 
