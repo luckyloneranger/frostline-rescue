@@ -3,6 +3,7 @@
 // furnace feeding, worker navigation and the Stoker job. Deterministic; fixed-step only.
 import { RESOURCE_TYPES, SIM_TICK_MS, type BuildingType, type ResourceBag } from '../../contracts';
 import type { SimSystem, SystemContext } from '../context';
+import { circle, FOLK_RADIUS, slide, solidsOf, touches } from '../footprints';
 import { bagTotal, campRadius, canAfford } from '../snapshot';
 import type { GameState, SurvivorState } from '../state';
 import { earnUpgrade } from '../upgrades';
@@ -133,6 +134,8 @@ export const stepDepositsAndBuild: SimSystem = (state, ctx) => {
   const confirmNeeded = Math.max(1, hasBuilder(state) ? Math.round(baseConfirm * balance.camp.builderConfirmFactor) : baseConfirm);
   const assembleNeeded = Math.max(1, secToTicks(balance.camp.buildAssembleSec));
 
+  const solids = solidsOf(state, level);
+  const reach = balance.player.collisionRadius;
   for (const def of level.pads) {
     const ps = state.camp.pads.find((p) => p.id === def.id);
     if (!ps || ps.built) continue;
@@ -156,7 +159,8 @@ export const stepDepositsAndBuild: SimSystem = (state, ctx) => {
     }
 
     const ready = padUnlocked(state, def) && canAfford(state.camp.storage, def.cost);
-    const present = dist(state.player.pos, { x: def.x, y: def.y }) <= PAD_RADIUS && !state.player.collapsed;
+    // An upgrade goes on the spot where its building already stands: touching that building is enough.
+    const present = !state.player.collapsed && (dist(state.player.pos, { x: def.x, y: def.y }) <= PAD_RADIUS || touches(solids, def, state.player.pos, reach));
     // A builder at the site starts it alone, at the normal pace.
     const byBuilder = ready && !present && !explicitBuild.has(def.id) && builderAt(state, level, def);
     const needed = byBuilder ? baseConfirm : confirmNeeded;
@@ -216,15 +220,19 @@ function stepGathererJobs(state: GameState, ctx: SystemContext): void {
   }
 }
 
+const FOLK = circle(FOLK_RADIUS);
+
 /** Every worker walks toward the place where their job happens now (see worker-jobs.ts). */
 function moveWorkers(state: GameState, ctx: SystemContext): void {
   const step = WORKER_SPEED * ctx.dt;
+  const solids = solidsOf(state, ctx.level);
   for (const s of workers(state)) {
     const to = workerStand(state, ctx.level, ctx.balance, s);
     const d = dist(s.pos, to);
     const k = d <= step ? 1 : step / d;
-    s.pos.x += (to.x - s.pos.x) * k;
-    s.pos.y += (to.y - s.pos.y) * k;
+    const at = slide(solids, s.pos, { x: s.pos.x + (to.x - s.pos.x) * k, y: s.pos.y + (to.y - s.pos.y) * k }, FOLK, to);
+    s.pos.x = at.x;
+    s.pos.y = at.y;
   }
 }
 

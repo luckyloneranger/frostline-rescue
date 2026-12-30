@@ -26,9 +26,12 @@ const CSS = `
 .fr3d-shout{color:#ffd23f;font-size:min(34px,7vw);font-style:italic;-webkit-text-stroke:7px #1D3142;paint-order:stroke fill;letter-spacing:.5px}
 .fr3d-shout[data-state=huge]{font-size:min(46px,8vw);color:#ff9d2e}
 .fr3d-gain img{width:22px;height:22px}
+.fr3d-thanks{color:#1D3142;background:#fff;border-radius:14px;font-size:15px;padding:7px 11px;box-shadow:0 3px 0 rgba(29,49,66,.35)}
+.fr3d-thanks::before{content:'\\2665\\FE0E';color:#ff3b5c;font-size:19px;line-height:.7}
+.fr3d-thanks::after{content:'';position:absolute;left:50%;bottom:-6px;margin-left:-6px;border:6px solid transparent;border-bottom:0;border-top-color:#fff}
 `;
 
-export type LabelKind = 'pad' | 'help' | 'warn' | 'role' | 'gain' | 'shout';
+export type LabelKind = 'pad' | 'help' | 'warn' | 'role' | 'gain' | 'shout' | 'thanks';
 
 interface Label {
   readonly el: HTMLDivElement;

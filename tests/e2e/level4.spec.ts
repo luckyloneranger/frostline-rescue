@@ -50,12 +50,12 @@ for (const vp of VIEWPORTS) {
     const moved = await snap(page);
     expect(moved.player.position.y).toBeLessThan(start.player.position.y - 0.5);
 
-    // Completion: the bot's real won state shows the won overlay; Level 4 is the last level.
+    // Completion: the bot's real won state shows the won overlay, complete with the way on to Level 5.
     await inject(page, level4Won());
     const overlay = page.getByTestId('hud-overlay');
     await expect(overlay).toHaveAttribute('data-kind', 'won');
     await expect(page.getByTestId('hud-btn-replay')).toBeVisible();
-    await expect(page.getByTestId('hud-btn-next')).toHaveCount(0);
+    await expect(page.getByTestId('hud-btn-next')).toBeVisible();
     expect(errors).toEqual([]);
   });
 }

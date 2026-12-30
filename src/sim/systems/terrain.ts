@@ -5,8 +5,9 @@
 // Contract types are reached through ../context and ../state: the purity check only allows
 // single-level relative imports from src/sim (see docs/contract-requests/sim-terrain-resources.md).
 import type { EventPayload, SimSystem, SystemContext } from '../context';
-import { sledSpeedFactor, steerSled } from '../sled';
-import { survivorSignalReady } from '../exposure';
+import { slide, solidsOf, withoutNotches, type Solid } from '../footprints';
+import { heroBody, sledSpeedFactor, steerSled, swerve } from '../sled';
+import { escaping, survivorSignalReady } from '../exposure';
 import { plough, sledRunSpeed } from '../finale';
 import { warmRadii } from '../snapshot';
 import type { GameState, MutVec2 } from '../state';
@@ -100,7 +101,8 @@ function acceptable(level: LevelData, cand: MutVec2, radius: number, current: nu
 /**
  * Integrate one step of movement with axis-separated sliding collision. Returns the new position.
  * P1 additive: `direction` overrides the intent (sled steering) and `speedFactor` scales speed;
- * both default to the P0 behaviour.
+ * both default to the P0 behaviour. Buildings and props (footprints.ts) are slid round, and someone
+ * caught inside one is eased out even while standing still.
  */
 export function integrateMovement(
   state: GameState,
@@ -114,7 +116,8 @@ export function integrateMovement(
   const ix = direction ? direction.x : p.intent.x;
   const iy = direction ? direction.y : p.intent.y;
   const mag = Math.hypot(ix, iy);
-  if (mag <= EPS) return { x: p.pos.x, y: p.pos.y };
+  const solids = solidsOf(state, level);
+  if (mag <= EPS) return aroundSolids(state, level, balance, solids, { x: p.pos.x, y: p.pos.y });
   const scale = mag > 1 ? 1 / mag : 1;
   const speed = movementSpeedAt(state, level, balance, p.pos) * speedFactor;
   const dx = ix * scale * speed * dt;
@@ -126,15 +129,42 @@ export function integrateMovement(
     { x: p.pos.x + dx, y: p.pos.y },
     { x: p.pos.x, y: p.pos.y + dy },
   ];
-  for (const c of candidates) if (acceptable(level, c, r, current)) return c;
-  return { x: p.pos.x, y: p.pos.y };
+  for (const c of candidates) if (acceptable(level, c, r, current)) return aroundSolids(state, level, balance, solids, c);
+  return aroundSolids(state, level, balance, solids, { x: p.pos.x, y: p.pos.y });
+}
+
+/** A step that is free of rock and water, bent round whatever is built there. */
+function aroundSolids(state: GameState, level: LevelData, balance: BalanceConfig, solids: readonly Solid[], to: MutVec2): MutVec2 {
+  const from = state.player.pos;
+  const r = balance.player.collisionRadius;
+  const current = penetration(level, from, r);
+  const run = escaping(state, level);
+  // The racing sled finds its own way round: a dead stop against a hut would only be unfair.
+  const a = state.player.sled?.headingRad ?? 0;
+  const goal = run ? { x: from.x + Math.cos(a) * 6, y: from.y + Math.sin(a) * 6 } : undefined;
+  const body = heroBody(state, r, run);
+  // Where the whole sled does not fit, the hero alone still gets through.
+  for (const parts of body.length > 1 ? [body, body.slice(0, 1)] : [body]) {
+    const at = slide(run ? withoutNotches(solids) : solids, from, to, parts, goal);
+    if (at === to) return to;
+    if ((at.x !== from.x || at.y !== from.y) && acceptable(level, at, r, current)) return { x: at.x, y: at.y };
+  }
+  return { x: from.x, y: from.y };
 }
 
 /** Step 2: resolve movement intent and collisions. */
 export const stepMovement: SimSystem = (state, ctx) => {
-  if (state.player.collapsed) return;
+  if (state.player.collapsed) {
+    // Someone lying where a building goes up is moved out of it too.
+    const p = state.player.pos;
+    const out = aroundSolids(state, ctx.level, ctx.balance, solidsOf(state, ctx.level), { x: p.x, y: p.y });
+    p.x = out.x;
+    p.y = out.y;
+    return;
+  }
   // P1 sled: while attached, travel follows a heading that turns at a limited rate.
   const run = sledRunSpeed(state, ctx.level, ctx.balance);
+  if (run !== null) swerve(state, withoutNotches(solidsOf(state, ctx.level)));
   const steered = steerSled(state, ctx.balance, ctx.dt, run === null ? undefined : ctx.balance.finale?.sledTurnRate);
   const next = steered
     ? integrateMovement(state, ctx.level, ctx.balance, ctx.dt, steered, run === null ? sledSpeedFactor(state, ctx.balance) : run / movementSpeedAt(state, ctx.level, ctx.balance, state.player.pos))

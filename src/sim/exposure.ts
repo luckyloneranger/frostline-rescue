@@ -4,6 +4,7 @@
 // where they fell, and a frozen survivor just takes longer to warm up. Deterministic: no clock, no RNG.
 import { RESOURCE_TYPES, type BalanceConfig, type ExposureBalance, type LevelData, type ResourceBag, type SimSnapshot, type SurvivorSnapshot } from '../contracts';
 import type { SystemContext } from './context';
+import { coveredTiles, solidsOf } from './footprints';
 import { activePortableHeaters } from './portable-heater';
 import { litHeaters, requirementMet, warmRadii } from './snapshot';
 import type { GameState, SurvivorState } from './state';
@@ -119,6 +120,7 @@ export function stepCoalSupply(state: GameState, ctx: SystemContext): void {
   if (short <= 0) return;
   const amount = Math.min(DUG_MAX, Math.ceil(short) + DUG_SPARE);
   const taken = [...level.pads, ...(level.heaters ?? []), ...(level.portableHeaters ?? []), ...(level.sled ? [level.sled] : [])];
+  const covered = coveredTiles(solidsOf(state, level), level.width);
   let best: { x: number; y: number } | null = null;
   let bestD = Infinity;
   for (let y = 0; y < level.height; y++) {
@@ -126,7 +128,7 @@ export function stepCoalSupply(state: GameState, ctx: SystemContext): void {
       const at = { x: x + 0.5, y: y + 0.5 };
       const d = Math.hypot(at.x - level.camp.x, at.y - level.camp.y);
       if (d < 3 || d >= bestD || level.collision[y]?.[x] !== '.' || (state.snow[y * level.width + x] ?? 0) > 0) continue;
-      if (taken.some((p) => Math.hypot(p.x - at.x, p.y - at.y) < 1.2) || state.resources.some((r) => r.remaining > 0 && Math.hypot(r.pos.x - at.x, r.pos.y - at.y) < 1)) continue;
+      if (covered.has(y * level.width + x) || taken.some((p) => Math.hypot(p.x - at.x, p.y - at.y) < 1.2) || state.resources.some((r) => r.remaining > 0 && Math.hypot(r.pos.x - at.x, r.pos.y - at.y) < 1)) continue;
       best = at;
       bestD = d;
     }

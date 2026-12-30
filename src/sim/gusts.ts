@@ -2,6 +2,7 @@
 // drops a coal sack out in the snow, so the finale is won by running for coal, not by waiting. Each
 // sack holds a little more than the gust took. Deterministic: positions come from the sim's own RNG.
 import type { SimSystem, SystemContext } from './context';
+import { coveredTiles, solidsOf } from './footprints';
 import { campRadius } from './snapshot';
 import type { GameState } from './state';
 
@@ -16,6 +17,7 @@ function landing(state: GameState, ctx: SystemContext): { x: number; y: number }
   const steps = new Map<number, number>([[start, 0]]);
   const queue = [start];
   const spots: number[] = [];
+  const covered = coveredTiles(solidsOf(state, level), W);
   const ice = new Set((level.fragileIce ?? []).map((i) => Math.floor(i.y) * W + Math.floor(i.x)));
   for (let q = 0; q < queue.length; q++) {
     const c = queue[q]!;
@@ -23,7 +25,7 @@ function landing(state: GameState, ctx: SystemContext): { x: number; y: number }
     const x = c % W;
     const y = Math.floor(c / W);
     const d = Math.hypot(x + 0.5 - level.camp.x, y + 0.5 - level.camp.y);
-    if (d > near && d < near + 4 && !state.resources.some((r) => r.remaining > 0 && Math.hypot(r.pos.x - x - 0.5, r.pos.y - y - 0.5) < 1)) spots.push(c);
+    if (d > near && d < near + 4 && !covered.has(c) && !state.resources.some((r) => r.remaining > 0 && Math.hypot(r.pos.x - x - 0.5, r.pos.y - y - 0.5) < 1)) spots.push(c);
     if (n > near + 7) continue;
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
       const k = (y + dy) * W + x + dx;

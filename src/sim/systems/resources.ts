@@ -5,6 +5,7 @@
 // Contract types are reached through ../context and ../state: the purity check only allows
 // single-level relative imports from src/sim (see docs/contract-requests/sim-terrain-resources.md).
 import type { SimSystem, SystemContext } from '../context';
+import { solidsOf, touches, type Solid } from '../footprints';
 import { stepHazards } from '../hazards';
 import { stepPortableHeaters } from '../portable-heater';
 import { sledCapacityBonus, tryAttachSled } from '../sled';
@@ -45,10 +46,11 @@ export function resourceAnchor(node: ResourceNodeState): { x: number; y: number 
   return { x: Math.floor(node.pos.x) + 0.5, y: Math.floor(node.pos.y) + 0.5 };
 }
 
-export function isInPickupReach(state: GameState, balance: BalanceConfig, node: ResourceNodeState): boolean {
+/** `solids`: a pile that a building or tent went up on is still picked up from beside it. */
+export function isInPickupReach(state: GameState, balance: BalanceConfig, node: ResourceNodeState, solids: readonly Solid[] = []): boolean {
   const a = resourceAnchor(node);
   const p = state.player.pos;
-  return Math.max(Math.abs(p.x - a.x), Math.abs(p.y - a.y)) <= pickupReach(balance);
+  return Math.max(Math.abs(p.x - a.x), Math.abs(p.y - a.y)) <= pickupReach(balance) || touches(solids, a, p, balance.player.collisionRadius);
 }
 
 /**
@@ -102,8 +104,9 @@ export const stepPickups: SimSystem = (state, ctx) => {
   if (state.player.collapsed) return;
   const before = carriedTotal(state.player.inventory);
   if (before >= capacity) return;
+  const solids = solidsOf(state, ctx.level);
   const nodes = state.resources
-    .filter((n) => n.revealed && n.remaining > 0 && isInPickupReach(state, balance, n))
+    .filter((n) => n.revealed && n.remaining > 0 && isInPickupReach(state, balance, n, solids))
     .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   for (const node of nodes) {
     const amount = collectFromNode(state, node, capacity);

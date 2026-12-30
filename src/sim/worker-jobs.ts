@@ -1,6 +1,7 @@
 // Where each worker stands, what they carry and why they are idle (FR-08, spec 5.10: jobs are visible
 // in the world). Pure functions of GameState, shared by the job systems and the snapshot.
 import { SIM_TICK_MS, type BalanceConfig, type LevelData, type BuildPadDef as PadDef, type ResourceType, type Vec2, type WorkerIdleReason, type WorkerWork } from '../contracts';
+import { COAL_PILE, FOLK_RADIUS, pushedOut, solidsOf } from './footprints';
 import { canAfford, requirementMet } from './snapshot';
 import type { GameState, ResourceNodeState, SurvivorState } from './state';
 
@@ -11,8 +12,8 @@ export const BUILD_RADIUS = 6;
 /** A builder this close to their spot is at work. */
 const AT_SITE = 0.3;
 
+export { COAL_PILE };
 /** Offsets from the camp fire. */
-export const COAL_PILE: Vec2 = { x: 1.8, y: 0.65 };
 const PILE_STAND: Vec2 = { x: 1.35, y: 0.9 };
 const DOOR_STAND: Vec2 = { x: 0.4, y: 1.15 };
 
@@ -97,8 +98,16 @@ function idleReason(state: GameState, level: LevelData, s: SurvivorState, maxFue
   }
 }
 
+interface Plan { stand: Vec2; focus: Vec2; carrying: ResourceType | null }
+
 /** Where the worker should be this step, what they face and what they hold. `maxFuel` and `balance` only matter for jobs. */
-function workerPlan(state: GameState, level: LevelData, s: SurvivorState, balance?: BalanceConfig, idle: WorkerIdleReason | null = null): { stand: Vec2; focus: Vec2; carrying: ResourceType | null } {
+function workerPlan(state: GameState, level: LevelData, s: SurvivorState, balance?: BalanceConfig, idle: WorkerIdleReason | null = null): Plan {
+  const plan = jobPlan(state, level, s, balance, idle);
+  // Beside a building, never in it.
+  return { ...plan, stand: pushedOut(solidsOf(state, level), plan.stand, FOLK_RADIUS) };
+}
+
+function jobPlan(state: GameState, level: LevelData, s: SurvivorState, balance?: BalanceConfig, idle: WorkerIdleReason | null = null): Plan {
   const c = level.camp;
   const at = (o: Vec2): Vec2 => ({ x: c.x + o.x, y: c.y + o.y });
   const peers = state.survivors.filter((x) => x.status === 'worker' && x.role === s.role);

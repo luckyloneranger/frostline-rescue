@@ -3,6 +3,7 @@
 import type { GameAction, LevelData, ResourceBag, ResourceType, SimSnapshot, Vec2 } from '../../src/contracts';
 import { Lasso, lostPerson } from './finale-moves';
 import { looseSupply, pickUpgrade } from './cold-sense';
+import { Around } from './steer';
 
 const WAITING = new Set(['hidden', 'stranded', 'warming', 'separated', 'collapsed']);
 const HOME = new Set(['resting', 'worker']);
@@ -16,6 +17,7 @@ export class TrekBot {
   restFor = 0;
   private tick = 0;
   private readonly lasso = new Lasso();
+  private readonly around = new Around();
   private warming = false;
   private path: Vec2[] = [];
   private pathKey = '';
@@ -31,6 +33,13 @@ export class TrekBot {
 
   /** Walking distance in tiles and the route, or null when there is no way on foot. */
   private route(snap: SimSnapshot, from: Vec2, to: Vec2): Vec2[] | null {
+    // Round buildings where there is a way, else past them through whatever lane is left.
+    this.around.look(snap, this.level);
+    const at = this.around.beside(to, from);
+    return this.search(snap, from, at, true) ?? this.search(snap, from, at, false);
+  }
+
+  private search(snap: SimSnapshot, from: Vec2, to: Vec2, round: boolean): Vec2[] | null {
     const W = this.level.width;
     const goal = Math.floor(to.y) * W + Math.floor(to.x);
     const q = [Math.floor(from.y) * W + Math.floor(from.x)];
@@ -41,26 +50,27 @@ export class TrekBot {
         const nx = (c % W) + dx;
         const ny = Math.floor(c / W) + dy;
         const n = ny * W + nx;
-        if (prev.has(n) || !this.open(snap, nx, ny)) continue;
+        if (prev.has(n) || !this.open(snap, nx, ny) || (round && n !== goal && this.around.blocks(n))) continue;
         prev.set(n, c);
         q.push(n);
       }
     }
     if (!prev.has(goal)) return null;
     const out: Vec2[] = [];
-    for (let c = goal; c !== -1; c = prev.get(c)!) out.push({ x: (c % W) + 0.5, y: Math.floor(c / W) + 0.5 });
+    for (let c = goal; c !== -1; c = prev.get(c)!) out.push(this.around.beside({ x: (c % W) + 0.5, y: Math.floor(c / W) + 0.5 }));
     out.reverse();
     out.shift();
     out.push(to);
     return out;
   }
 
-  private goto(snap: SimSnapshot, target: Vec2, reach = 0.3): GameAction {
+  private goto(snap: SimSnapshot, spot: Vec2, reach = 0.3): GameAction {
+    this.around.look(snap, this.level);
     const p = snap.player.position;
-    const key = `${target.x},${target.y}|${this.avoidKey}|${snap.camp.pads.filter((q) => q.state === 'built').length}`;
+    const key = `${spot.x},${spot.y}|${this.avoidKey}|${snap.camp.pads.filter((q) => q.state === 'built').length}|${this.around.key}`;
     if (key !== this.pathKey || this.path.length === 0) {
       this.pathKey = key;
-      this.path = this.route(snap, p, target) ?? [target];
+      this.path = this.route(snap, p, spot) ?? [spot];
     }
     while (this.path.length > 1 && dist(this.path[0]!, p) < (snap.finale?.front != null ? 0.8 : 0.3)) this.path.shift();
     const w = this.path[0]!;
@@ -95,6 +105,7 @@ export class TrekBot {
     if (this.restEvery > 0 && this.tick % this.restEvery < this.restFor * (snap.finale?.active ? 0.3 : 1)) return [{ type: 'STOP_MOVE' }];
     const p = snap.player.position;
     const ice = (snap.hazards?.ice ?? []).filter((i) => i.crossingsLeft < 2);
+    this.around.look(snap, this.level);
     this.avoidKey = ice.map((i) => i.id).join();
     this.avoid = new Set(ice.map((i) => Math.floor(i.position.y) * this.level.width + Math.floor(i.position.x)));
 
@@ -131,7 +142,7 @@ export class TrekBot {
     else if (snap.player.condition >= 92) this.warming = false;
     if (this.warming) return [...out, this.goto(snap, fire, 0.4)];
     if (snap.finale?.waiting) return [...out, this.goto(snap, fires[0]!)];
-    if (snap.finale?.active && snap.finale.kind === 'wolves') return [...out, this.goto(snap, this.lasso.next(snap, this.level) ?? fires[0]!)];
+    if (snap.finale?.active && snap.finale.kind === 'wolves') return [...out, this.goto(snap, this.lasso.next(snap, this.level, this.around) ?? fires[0]!)];
 
     const target = this.aim(snap);
     const home = { x: snap.camp.position.x, y: snap.camp.position.y + 0.8 };

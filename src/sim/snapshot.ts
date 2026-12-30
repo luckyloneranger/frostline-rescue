@@ -15,6 +15,7 @@ import { portableHeaterAvailable, portableHeaterConfig, portableHeaterEntry, por
 import { sledAvailable, sledCapacityBonus, sledConfig, sledPosition } from './sled';
 import type { GameState } from './state';
 import { freezeView, playerExposed, warmHoldSec } from './exposure';
+import { furnaceRadius } from './footprints';
 import { finaleView } from './finale';
 import { wolvesView } from './wolves';
 import { upgradedBalance } from './upgrades';
@@ -53,10 +54,11 @@ export function warmRadii(state: GameState, balance: BalanceConfig): { inner: nu
 /**
  * Camp area where deposits, furnace refuelling and survivor arrival register. It never shrinks
  * below the weak campfire's inner radius, so a cold furnace cannot soft-lock the camp
- * (usability fix: deposits and rescue kept working only while the furnace was lit).
+ * (usability fix: deposits and rescue kept working only while the furnace was lit). It also always
+ * reaches far enough past the furnace, which is solid, for the player to stand at it with someone behind.
  */
 export function campRadius(state: GameState, balance: BalanceConfig): number {
-  return Math.max(warmRadii(state, balance).inner, balance.furnace.levels[0]?.innerRadius ?? 0);
+  return Math.max(warmRadii(state, balance).inner, balance.furnace.levels[0]?.innerRadius ?? 0, furnaceRadius(state.camp.buildings.furnace) + 1.3);
 }
 
 /** Additive (Level 3): a heater is lit while its requirements are met and the camp furnace has fuel. */

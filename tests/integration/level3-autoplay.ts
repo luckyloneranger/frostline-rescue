@@ -2,6 +2,7 @@
 // typed GameActions, like the input adapter. A test aid, not game code.
 import type { GameAction, LevelData, SimSnapshot, Vec2 } from '../../src/contracts';
 import { ColdSense, looseSupply, missingCoal, pickUpgrade } from './cold-sense';
+import { Around } from './steer';
 
 export type Step =
   | { kind: 'gather'; ids: string[] }
@@ -39,7 +40,10 @@ export class Level3Autoplay {
   private stepTicks = 0;
   private path: Vec2[] = [];
   private readonly cold = new ColdSense();
+  private readonly around = new Around();
   private goalKey = '';
+  /** Tile of the parked sled: this run is played without it, so never walk over it. */
+  private parked = -1;
   constructor(private readonly level: LevelData, private readonly plan: Step[] = L3_WIN_PLAN) {}
 
   get done(): boolean {
@@ -53,7 +57,12 @@ export class Level3Autoplay {
     return this.level.collision[y]?.[x] === '.';
   }
 
+  /** Round buildings where there is a way, else past them through whatever lane is left. */
   private bfs(from: Vec2, to: Vec2): Vec2[] {
+    return this.search(from, to, true) ?? this.search(from, to, false) ?? [to];
+  }
+
+  private search(from: Vec2, to: Vec2, round: boolean): Vec2[] | null {
     const W = this.level.width;
     const sx = Math.floor(from.x), sy = Math.floor(from.y), tx = Math.floor(to.x), ty = Math.floor(to.y);
     const prev = new Map<number, number>();
@@ -67,16 +76,16 @@ export class Level3Autoplay {
         const nx = cx + dx, ny = cy + dy;
         if (!this.passable(nx, ny)) continue;
         const n = ny * W + nx;
-        if (prev.has(n)) continue;
+        if (prev.has(n) || n === this.parked || (round && n !== ty * W + tx && this.around.blocks(n))) continue;
         prev.set(n, c);
         q.push(n);
       }
     }
     const out: Vec2[] = [];
     let c: number | undefined = ty * W + tx;
-    if (!prev.has(c)) return [to];
+    if (!prev.has(c)) return null;
     while (c !== undefined && c !== -1) {
-      out.push({ x: (c % W) + 0.5, y: Math.floor(c / W) + 0.5 });
+      out.push(this.around.beside({ x: (c % W) + 0.5, y: Math.floor(c / W) + 0.5 }));
       c = prev.get(c);
     }
     out.reverse();
@@ -85,15 +94,17 @@ export class Level3Autoplay {
     return out;
   }
 
-  private goto(snap: SimSnapshot, target: Vec2, reach = 0.35): [GameAction, boolean] {
+  private goto(snap: SimSnapshot, spot: Vec2, reach = 0.35): [GameAction, boolean] {
+    this.around.look(snap, this.level);
+    this.parked = snap.sled && !snap.sled.attached ? Math.floor(snap.sled.position.y) * this.level.width + Math.floor(snap.sled.position.x) : -1;
     const p = snap.player.position;
-    const key = `${target.x},${target.y}`;
+    const key = `${spot.x},${spot.y}|${this.around.key}`;
     if (key !== this.goalKey) {
       this.goalKey = key;
-      this.path = this.bfs(p, target);
+      this.path = this.bfs(p, this.around.beside(spot, p));
     }
     while (this.path.length > 1 && Math.hypot(this.path[0]!.x - p.x, this.path[0]!.y - p.y) < 0.3) this.path.shift();
-    const w = this.path[0] ?? target;
+    const w = this.path[0] ?? spot;
     const d = Math.hypot(w.x - p.x, w.y - p.y);
     if (this.path.length <= 1 && d < reach) return [{ type: 'STOP_MOVE' }, true];
     return [{ type: 'MOVE', x: (w.x - p.x) / d, y: (w.y - p.y) / d }, false];
@@ -117,7 +128,7 @@ export class Level3Autoplay {
     const furnaceFeed: GameAction[] = this.sabotage ? [] : snap.camp.buildings.furnace > 0 && snap.camp.fuel < 1 && (snap.camp.storage.coal ?? 0) > 0
       ? [{ type: 'CONTEXT_ACTION', targetId: 'pad-furnace-1' }] : [];
     const toCamp = (): [GameAction, boolean] => this.goto(snap, { x: camp.x, y: camp.y + 0.8 }, 0.4);
-    const atCamp = Math.hypot(snap.player.position.x - camp.x, snap.player.position.y - camp.y) <= Math.max(1, snap.camp.innerRadius - 0.3);
+    const atCamp = Math.hypot(snap.player.position.x - camp.x, snap.player.position.y - camp.y) <= Math.max(1.4, snap.camp.innerRadius - 0.3);
 
     switch (step.kind) {
       case 'gather': {

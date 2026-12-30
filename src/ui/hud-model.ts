@@ -319,6 +319,12 @@ export function noticeFor(snap: SimSnapshot): string | null {
 
 const wonTitle = (snap: SimSnapshot): string => (snap.finale ? pt(`finale.${snap.finale.kind}.won`) : t('won.title'));
 
+/** The shout over the celebration. "Everyone" only when nobody is still out there. */
+export function cheerFor(snap: SimSnapshot): string {
+  if (snap.finale) return pt(`victory.${snap.finale.kind}`);
+  return pt(snap.survivors.every((s) => s.status === 'resting' || s.status === 'worker') ? 'victory.everyone' : 'victory.storm');
+}
+
 export function overlayView(snap: SimSnapshot, history: HudHistory, level: LevelData | null): OverlayView | null {
   if (snap.phase === 'failed') {
     const reason: FailureReason = snap.failure?.reason ?? 'all-collapsed';

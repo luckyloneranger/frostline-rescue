@@ -2,15 +2,16 @@
 // after another jump at the fire. Each that gets there scatters burning coal, then stands winded for a
 // moment. A rope loop round a wolf takes it out for good. Near the player they leap at them instead.
 import type { SystemContext } from './context';
+import { coveredTiles, slide, solidsOf } from './footprints';
 import { campRadius } from './snapshot';
 import type { GameState, WolfState } from './state';
-import { BITE_REACH, LEAP_FROM, setMode } from './wolves';
+import { BITE_REACH, LEAP_FROM, setMode, WOLF } from './wolves';
 
 /** A leaping wolf this near the fire has reached it (tiles). */
 const FIRE_REACH = 1.5;
 
-/** Walking steps to the fire from every tile the wolves can use, by tile index. */
-function pathField(ctx: SystemContext): Map<number, number> {
+/** Walking steps to the fire from every tile the wolves can use, by tile index, round everything built. */
+function pathField(ctx: SystemContext, covered: ReadonlySet<number>): Map<number, number> {
   const { level } = ctx;
   const W = level.width;
   const start = Math.floor(level.camp.y) * W + Math.floor(level.camp.x);
@@ -21,6 +22,8 @@ function pathField(ctx: SystemContext): Map<number, number> {
     for (const d of [1, -1, W, -W]) {
       const n = c + d;
       if (steps.has(n) || level.collision[Math.floor(n / W)]?.[n % W] !== '.') continue;
+      // The furnace itself is where they are going.
+      if (covered.has(n) && Math.hypot((n % W) + 0.5 - level.camp.x, Math.floor(n / W) + 0.5 - level.camp.y) > 1.6) continue;
       steps.set(n, steps.get(c)! + 1);
       queue.push(n);
     }
@@ -56,7 +59,9 @@ export function stepRaid(state: GameState, ctx: SystemContext): boolean {
     if (loose.length === 0 || f.since * dt >= t.packGapSec) sendPack(state, ctx);
   } else if (loose.length === 0) return true;
 
-  const field = pathField(ctx);
+  const solids = solidsOf(state, level);
+  const covered = coveredTiles(solids, level.width);
+  const field = pathField(ctx, covered);
   const W = level.width;
   const { camp } = level;
   const inner = campRadius(state, balance);
@@ -64,10 +69,18 @@ export function stepRaid(state: GameState, ctx: SystemContext): boolean {
   const p = state.player;
   const prey = !p.collapsed && Math.hypot(p.pos.x - camp.x, p.pos.y - camp.y) > inner;
   const ground = (x: number, y: number): boolean => level.collision[Math.floor(y)]?.[Math.floor(x)] === '.';
-  /** Step along (dx, dy), sliding along rock. */
-  const go = (w: WolfState, dx: number, dy: number, speed: number): boolean => {
+  /** Step along (dx, dy), sliding along rock and round huts. `past` is how far ahead it is looking. */
+  const go = (w: WolfState, dx: number, dy: number, speed: number, past = 4): boolean => {
     const nx = w.x + dx * speed * dt;
     const ny = w.y + dy * speed * dt;
+    const to = { x: nx, y: ny };
+    const at = slide(solids, w, to, WOLF, past > 0 ? { x: w.x + dx * past, y: w.y + dy * past } : undefined);
+    if (at !== to) {
+      const went = Math.hypot(at.x - w.x, at.y - w.y);
+      if (!ground(at.x, at.y) || went < speed * dt * (past > 0 ? 0.1 : 0.6)) return false;
+      Object.assign(w, { x: at.x, y: at.y });
+      return true;
+    }
     if (ground(nx, ny)) Object.assign(w, { x: nx, y: ny });
     else if (Math.abs(dx) > 0.2 && ground(nx, w.y)) w.x = nx;
     else if (Math.abs(dy) > 0.2 && ground(w.x, ny)) w.y = ny;
@@ -93,8 +106,9 @@ export function stepRaid(state: GameState, ctx: SystemContext): boolean {
         if (prey && pd <= LEAP_FROM) {
           delete w.raid;
           setMode(w, 'crouch');
-        } else if (d > ring + 0.5) {
-          // Run in along the shortest way round the rocks. The prowl starts on arrival.
+        } else if (d > ring + (w.ticks > 1 ? 1.5 : 0.5)) {
+          // Run in along the shortest way round the rocks. The prowl starts on arrival, and a detour
+          // round a hut does not end it.
           w.ticks = 0;
           const tx = Math.floor(w.x);
           const ty = Math.floor(w.y);
@@ -133,13 +147,16 @@ export function stepRaid(state: GameState, ctx: SystemContext): boolean {
       case 'leap': {
         const dir = w.raid ? { x: cx / d, y: cy / d } : (w.dir ?? w.face);
         w.face = { ...dir };
-        const moved = go(w, dir.x, dir.y, bite.leapSpeed);
+        const moved = go(w, dir.x, dir.y, bite.leapSpeed, w.raid && d > 2.4 ? d : 0) || (w.raid === true && d < 2);
         if (w.raid) {
           if (d <= FIRE_REACH) {
             const full = balance.furnace.levels[state.camp.buildings.furnace]?.maxFuel ?? 0;
             state.camp.fuel = Math.max(0, state.camp.fuel - full * t.raidLoss);
             // Some of it lands out where the wolf came from, for whoever is quick enough.
-            const at = { x: Math.floor(camp.x - dir.x * ring) + 0.5, y: Math.floor(camp.y - dir.y * ring) + 0.5 };
+            const landing = (far: number): { x: number; y: number } => ({ x: Math.floor(camp.x - dir.x * far) + 0.5, y: Math.floor(camp.y - dir.y * far) + 0.5 });
+            const hidden = (q: { x: number; y: number }): boolean => covered.has(Math.floor(q.y) * W + Math.floor(q.x));
+            let at = landing(ring);
+            for (let far = ring + 0.5; far < ring + 2.5 && hidden(at); far += 0.5) at = landing(far); // not under a hut
             const lump = Math.round((full * t.raidLoss) / 2);
             if (lump > 0 && ground(at.x, at.y)) {
               state.snow[Math.floor(at.y) * W + Math.floor(at.x)] = 0;

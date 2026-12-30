@@ -173,6 +173,7 @@ const SIDES = 5;
 /** Thick rope drawn through a list of points. Buffers are reused every frame. */
 export class Rope {
   readonly mesh: THREE.Mesh;
+  private readonly mat = surfaceMaterial(0xfff0d0, 0.3);
   private readonly pos = new Float32Array(ROPE_PTS * SIDES * 3);
   private readonly nor = new Float32Array(ROPE_PTS * SIDES * 3);
   constructor() {
@@ -199,11 +200,14 @@ export class Rope {
     g.setAttribute('suv', new THREE.BufferAttribute(uv, 2));
     g.setAttribute('surf', new THREE.BufferAttribute(new Float32Array(ROPE_PTS * SIDES).fill(packSurface('rope', 0)), 1));
     g.setIndex(idx);
-    const mat = surfaceMaterial(0xfff0d0, 0.3);
-    mat.emissive.setHex(0x3a1d00);
-    this.mesh = new THREE.Mesh(g, mat);
+    this.glow(0);
+    this.mesh = new THREE.Mesh(g, this.mat);
     this.mesh.frustumCulled = false;
     this.mesh.castShadow = true;
+  }
+  /** 0 = plain rope, 1 = lit up, more = white hot. */
+  glow(k: number): void {
+    this.mat.emissive.setRGB(0.042 + k * 0.85, 0.012 + k * 0.46, k * 0.05);
   }
   set(points: readonly THREE.Vector3[], radius = 0.05): void {
     const n = Math.min(points.length, ROPE_PTS);
@@ -234,7 +238,7 @@ export class Rope {
   }
   dispose(): void {
     this.mesh.geometry.dispose();
-    (this.mesh.material as THREE.Material).dispose();
+    this.mat.dispose();
   }
 }
 

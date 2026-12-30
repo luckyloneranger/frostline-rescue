@@ -3,6 +3,7 @@
 import type { GameAction, LevelData, SimSnapshot, Vec2, WorkerRole } from '../../src/contracts';
 import { TrekBot } from './trek-bot';
 import { ColdSense, looseSupply, missingCoal, pickUpgrade } from './cold-sense';
+import { Around } from './steer';
 
 export type Step =
   | { kind: 'trip'; ids: string[] }
@@ -45,6 +46,7 @@ export class Level2Bot {
   private waited = 0;
   private path: Vec2[] = [];
   private readonly cold = new ColdSense();
+  private readonly around = new Around();
   private goalKey = '';
   private open = new Set<string>();
   constructor(private readonly level: LevelData, private readonly plan: Step[] = WIN_PLAN) {}
@@ -54,7 +56,12 @@ export class Level2Bot {
     return ch === '.' || (ch === 'x' && this.open.has(`${x},${y}`));
   }
 
+  /** Round buildings where there is a way, else past them through whatever lane is left. */
   private bfs(from: Vec2, to: Vec2): Vec2[] {
+    return this.search(from, to, true) ?? this.search(from, to, false) ?? [to];
+  }
+
+  private search(from: Vec2, to: Vec2, round: boolean): Vec2[] | null {
     const W = this.level.width;
     const sx = Math.floor(from.x), sy = Math.floor(from.y), tx = Math.floor(to.x), ty = Math.floor(to.y);
     const prev = new Map<number, number>([[sy * W + sx, -1]]);
@@ -67,16 +74,16 @@ export class Level2Bot {
         const nx = cx + dx, ny = cy + dy;
         if (!this.passable(nx, ny)) continue;
         const n = ny * W + nx;
-        if (prev.has(n)) continue;
+        if (prev.has(n) || (round && n !== ty * W + tx && this.around.blocks(n))) continue;
         prev.set(n, c);
         q.push(n);
       }
     }
     let c: number | undefined = ty * W + tx;
-    if (!prev.has(c)) return [to];
+    if (!prev.has(c)) return null;
     const out: Vec2[] = [];
     while (c !== undefined && c !== -1) {
-      out.push({ x: (c % W) + 0.5, y: Math.floor(c / W) + 0.5 });
+      out.push(this.around.beside({ x: (c % W) + 0.5, y: Math.floor(c / W) + 0.5 }));
       c = prev.get(c);
     }
     out.reverse();
@@ -85,15 +92,16 @@ export class Level2Bot {
     return out;
   }
 
-  private goto(snap: SimSnapshot, target: Vec2, reach = 0.35): [GameAction, boolean] {
+  private goto(snap: SimSnapshot, spot: Vec2, reach = 0.35): [GameAction, boolean] {
+    this.around.look(snap, this.level);
     const p = snap.player.position;
-    const key = `${target.x},${target.y},${this.open.size}`;
+    const key = `${spot.x},${spot.y},${this.open.size}|${this.around.key}`;
     if (key !== this.goalKey) {
       this.goalKey = key;
-      this.path = this.bfs(p, target);
+      this.path = this.bfs(p, this.around.beside(spot, p));
     }
     while (this.path.length > 1 && Math.hypot(this.path[0]!.x - p.x, this.path[0]!.y - p.y) < 0.3) this.path.shift();
-    const w = this.path[0] ?? target;
+    const w = this.path[0] ?? spot;
     const d = Math.hypot(w.x - p.x, w.y - p.y);
     if (this.path.length <= 1 && d < reach) return [{ type: 'STOP_MOVE' }, true];
     return [{ type: 'MOVE', x: (w.x - p.x) / d, y: (w.y - p.y) / d }, false];
@@ -121,7 +129,7 @@ export class Level2Bot {
       snap.camp.fuel < 1 && (snap.camp.storage.coal ?? 0) > 0
       ? [{ type: 'CONTEXT_ACTION', targetId: 'pad-furnace-1' }] : [];
     const toCamp = (): [GameAction, boolean] => this.goto(snap, { x: camp.x, y: camp.y + 0.8 }, 0.4);
-    const atCamp = Math.hypot(snap.player.position.x - camp.x, snap.player.position.y - camp.y) <= Math.max(1, snap.camp.innerRadius - 0.3);
+    const atCamp = Math.hypot(snap.player.position.x - camp.x, snap.player.position.y - camp.y) <= Math.max(1.4, snap.camp.innerRadius - 0.3);
 
     switch (step.kind) {
       case 'trip': {
