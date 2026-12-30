@@ -56,7 +56,7 @@ export interface SaveStore {
   /** Value null means no run in progress. */
   loadRun(): Promise<LoadResult<RunData | null>>;
   /** Save progress (deposit, build, rescue, checkpoint, pause). Keeps the stored retry checkpoint unless one is given. */
-  saveRun(levelId: string, current: Checkpoint, retry?: Checkpoint | null): Promise<SaveResult>;
+  saveRun(levelId: string, current: Checkpoint, retry?: Checkpoint | null, map?: string): Promise<SaveResult>;
   /** Clear the in-progress run (level completed, restarted or abandoned). */
   clearRun(): Promise<SaveResult>;
   /** Reset progress: profile and run. Settings are kept. Requires explicit confirmation (spec 11.9). */
@@ -165,14 +165,14 @@ export function createSaveStore(opts: SaveStoreOptions): SaveStore {
     },
 
     loadRun: () => load('run', null, NOTICES.runRecovered, NOTICES.runLost),
-    async saveRun(levelId, current, retry) {
+    async saveRun(levelId, current, retry, map) {
       let keepRetry: Checkpoint | null = retry ?? null;
       if (retry === undefined) {
         const s = await readSlots(primary, 'run');
         const existing = s.latestValue ?? s.prevValue;
         keepRetry = existing && existing.levelId === levelId ? existing.retry : null;
       }
-      const run: RunData = { levelId, current, retry: keepRetry };
+      const run: RunData = { levelId, current, retry: keepRetry, ...(map !== undefined ? { map } : {}) };
       // Refuse to persist something that would not load back.
       const roundTrip = decodeEnvelope('run', encodeEnvelope('run', run), migrations);
       if (roundTrip === null || (keepRetry !== null && roundTrip.retry === null)) return { ok: false, reason: 'invalid' };

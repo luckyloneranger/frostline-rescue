@@ -21,6 +21,16 @@ describe('audio plan', () => {
     for (const name of Object.keys(SOUNDS)) expect(SOUNDS[name as keyof typeof SOUNDS].length).toBeGreaterThan(0);
   });
 
+  it('the rope rips louder and longer for bigger loops, and wolves and gusts have their own voices', () => {
+    const heard = (e: object) => soundsForSnapshot(makeSnapshot({ events: [{ tick: 1, ...e }] as never }));
+    const loop = (n: number) => heard({ type: 'SnowRoped', tiles: Array.from({ length: n }, (_, x) => ({ x, y: 0 })) });
+    expect([loop(1), loop(10), loop(24)]).toEqual([['rope-rip'], ['rope-rip-big'], ['rope-rip-huge']]);
+    const weight = (n: keyof typeof SOUNDS): number => SOUNDS[n].reduce((a, t) => a + t.gain * t.dur, 0);
+    expect(weight('rope-rip-big')).toBeGreaterThan(weight('rope-rip'));
+    expect(weight('rope-rip-huge')).toBeGreaterThan(weight('rope-rip-big'));
+    expect([heard({ type: 'WolfStalks' }), heard({ type: 'WolfBit' }), heard({ type: 'WolfCaught' }), heard({ type: 'GustHit' })].flat()).toEqual(['wolf-growl', 'wolf-bite', 'wolf-caught', 'gust']);
+  });
+
   it('wind follows weather and the furnace loop needs fuel and a running game', () => {
     const calm = makeSnapshot({ weather: { stage: 'calm' } });
     const storm = makeSnapshot({ weather: { stage: 'blizzard', severity: 'severe' } });

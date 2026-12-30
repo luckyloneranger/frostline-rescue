@@ -25,7 +25,7 @@ export const STRINGS_EN: Readonly<Record<string, string>> = {
   'tut.deposit': 'Bring supplies to the fire',
   'tut.build': 'Stand on the plan to build',
   'tut.rescue': 'Stay close to warm them',
-  'tut.stoker': 'Tap the survivor, choose Stoker',
+  'tut.stoker': 'Tap Workers, then choose Stoker',
 
   // Level 2 "Buried Road" (additive keys, owner level2-content).
   'level2.name': 'Buried Road',
@@ -38,7 +38,7 @@ export const STRINGS_EN: Readonly<Record<string, string>> = {
   'obj2.meals': 'Prepare five meals',
   'tut2.route': 'Short road is deep; long road is richer',
   'tut2.bridge': 'Repair the bridge with wood and scrap',
-  'tut2.cook': 'Tap a survivor, choose Cook',
+  'tut2.cook': 'Tap Workers, then choose Cook',
 
   'res.wood': 'Wood',
   'res.coal': 'Coal',

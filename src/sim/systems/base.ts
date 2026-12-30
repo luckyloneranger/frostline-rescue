@@ -44,23 +44,6 @@ function workers(state: GameState): SurvivorState[] {
   return state.survivors.filter((s) => s.status === 'worker');
 }
 
-/** Step 6 (second half): resting survivors recover into workers. Workers move in stepWorkerJobs. */
-export const stepWorkerNavigation: SimSystem = (state, ctx) => {
-  const recoverTicks = secToTicks(ctx.balance.rescue.recoverySec);
-  const inner = campRadius(state, ctx.balance);
-  for (const s of state.survivors) {
-    if (s.status !== 'resting') continue;
-    if (dist(s.pos, ctx.level.camp) > inner) continue;
-    s.timerTicks += 1;
-    if (s.timerTicks >= recoverTicks) {
-      s.status = 'worker';
-      s.timerTicks = 0;
-      s.condition = Math.max(s.condition, ctx.balance.player.conditionMax);
-      ctx.emit({ type: 'SurvivorRecovered', survivorId: s.id });
-    }
-  }
-};
-
 /** One coal from storage into the furnace when it is low and the player is at camp (no button needed). */
 function autoRefuel(state: GameState, ctx: SystemContext): void {
   if (state.camp.buildings.furnace < 1 || !playerInInnerZone(state, ctx)) return;
