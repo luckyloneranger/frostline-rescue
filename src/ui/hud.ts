@@ -3,7 +3,7 @@
 // Reads ONLY SimSnapshot via the pure HudModel; user choices go out as typed GameActions.
 import { starViews } from './stars';
 import type { GameAction, LevelData, SimSnapshot, UpgradeId } from '../contracts';
-import { countUp, EndingBeat, revealPlan, STAR_FIRST_MS, STAR_STEP_MS, type RevealPlan } from './ending-beat';
+import { countUp, EndingBeat, OFFER_BEAT_MS, revealPlan, STAR_FIRST_MS, STAR_STEP_MS, type RevealPlan } from './ending-beat';
 import { cheerFor, HudTracker, noticeFor, type ButtonView, type HudModel } from './hud-model';
 import { computeLayout, PALETTE, RESOURCE_COLORS, RESOURCE_GLYPHS, rectToCss, type Rect } from './layout';
 import { getLocale } from '../i18n/runtime';
@@ -291,6 +291,8 @@ export function createHud(root: HTMLElement, options: HudOptions = {}): Hud {
   cheer.hidden = true;
   const now = options.now ?? (() => performance.now());
   const beat = new EndingBeat();
+  let offerSince: number | null = null;
+  let offerHeld = false;
   let wasHeld = false;
   let ending = '';
   /** The win card showing its parts one after another. */
@@ -562,7 +564,7 @@ export function createHud(root: HTMLElement, options: HudOptions = {}): Hud {
 
     if (m.announcements.length > 0) live.textContent = m.announcements.join('. ');
 
-    renderOverlay(wasHeld ? null : m.overlay);
+    renderOverlay(wasHeld || offerHeld ? null : m.overlay);
   }
 
   // Number keys pick an upgrade card, so the choice never needs a pointer.
@@ -669,7 +671,11 @@ export function createHud(root: HTMLElement, options: HudOptions = {}): Hud {
       wasHeld = held;
       if (released && end === 'won' && options.takeOverWon?.()) return;
       stepReveal();
-      if (m === lastModel && !released) return; // same snapshot passed again this frame
+      if (m.overlay?.kind !== 'upgrade') offerSince = null;
+      else offerSince ??= now();
+      const offerWas = offerHeld;
+      offerHeld = offerSince !== null && !calm && now() - offerSince < OFFER_BEAT_MS;
+      if (m === lastModel && !released && offerWas === offerHeld) return; // same snapshot passed again this frame
       lastModel = m;
       render(m);
     },

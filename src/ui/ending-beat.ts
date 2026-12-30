@@ -2,6 +2,8 @@
 // card arrives and shows its parts in order. Pure timing, no DOM; the HUD supplies the clock.
 export const WIN_BEAT_MS = 2200;
 export const LOSE_BEAT_MS = 800;
+/** Upgrade cards let what earned them (a caught wolf, a new building) play out first. */
+export const OFFER_BEAT_MS = 700;
 /** The player is still steering when the run ends, so presses in this first moment do not skip. */
 export const SKIP_GUARD_MS = 350;
 /** How long the finished beat waits for the save, so the card never changes after it is shown. */

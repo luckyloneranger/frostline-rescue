@@ -9,6 +9,7 @@ import type { RenderOptions } from '../render/game-scene';
 import { ripSize, type RipSize } from '../content/rope-feel';
 import { pt } from '../content/product-strings';
 import { buildingYaw, COAL_BIN_YAW, COAL_PILE, findTentSpots, tentYaw } from '../sim/footprints';
+import { OFFER_BEAT_MS } from '../ui/ending-beat';
 import { tk } from '../ui/strings';
 import { dotTexture, Flame, Footprints, Halo, haloTexture, Particles, ProgressRing, Snowfall } from './effects';
 import { DigRhythm, DigStroke, THROW_AT } from './dig';
@@ -169,6 +170,8 @@ export class World3D {
   private radius = 0;
   private storm = 0;
   private winT = 0;
+  /** Seconds the upgrade choice has been waiting. */
+  private offerT = 0;
   private readonly ending = new Ending();
   /** The picture has lost its colour after a defeat. */
   private drained = false;
@@ -452,7 +455,9 @@ export class World3D {
     // Before drawing: resizing clears the picture, so doing it afterwards showed one blank frame.
     if (document.visibilityState !== 'hidden' && this.time > 0.5 && this.quality.frame(dtMs)) this.applyQuality();
     const dt = Math.min(0.1, Math.max(0, dtMs / 1000));
-    const frozen = s.phase === 'paused' || s.phase === 'failed' || !!s.upgrades?.offer;
+    // Whatever earned an upgrade still plays out while its cards are on their way.
+    this.offerT = s.upgrades?.offer ? this.offerT + dt : 0;
+    const frozen = s.phase === 'paused' || s.phase === 'failed' || (!!s.upgrades?.offer && (this.offerT > OFFER_BEAT_MS / 1000 || this.opts.reducedMotion));
     // A lost run comes to rest within a second instead of stopping dead.
     const adt = s.phase === 'failed' ? dt * this.ending.slow(dt, !this.opts.reducedMotion) : frozen ? 0 : dt;
     this.time += adt;
