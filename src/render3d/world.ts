@@ -64,6 +64,8 @@ const SKIES = { tundra: { calm: 0xbcdcf6, storm: 0x4c6c9c }, coast: { calm: 0xb4
 const SLED_BEHIND = 1.15;
 /** Most contact shadows drawn at once. */
 const BLOBS = 24;
+/** Dust where a big lump of snow lands. */
+const LAND_PUFF = { count: 1, color: 0xffffff, speed: 0.5, up: 0.7, size: 0.13, life: 0.42, gravity: 0.5, grow: 0.5, spread: 0.06 } as const;
 
 export class World3D {
   readonly canvas: HTMLCanvasElement;
@@ -195,6 +197,9 @@ export class World3D {
     this.look = this.biome.id === DEFAULT_BIOME_ID ? SKIES.tundra : SKIES.coast;
     this.ground = new Ground(level, new THREE.Color(this.biome.groundTint).lerp(new THREE.Color(0xffffff), 0.45).getHex());
     this.snow = new Snowfield(level, this.biome, (x, y) => this.ground.isWater(x, y));
+    this.snow.lumps.onLand = (x, y, z, r) => {
+      if (r > 0.17) this.smoke.burst(x, y + 0.05, z, LAND_PUFF);
+    };
     this.fireHalo = new Halo(this.haloTex, 0xff8a35, 3.4, 0.55);
     this.mouthHalo = new Halo(this.haloTex, 0xffb055, 1.5, 0.6);
     const disc = new THREE.CircleGeometry(1, 16);
@@ -209,7 +214,7 @@ export class World3D {
     this.fire.group.position.set(camp.x, 0.16, camp.y);
     this.fireLight.position.set(camp.x, 1.9, camp.y + 0.4);
     this.scene.add(
-      this.sun, this.sun.target, this.sky, this.fireLight, this.ground.mesh, this.snow.mesh, this.hero.root,
+      this.sun, this.sun.target, this.sky, this.fireLight, this.ground.mesh, this.snow.mesh, this.snow.lumps.mesh, this.hero.root,
       this.puffs.mesh, this.smoke.mesh, this.sparks.mesh, this.flakes.points, this.rope.mesh, this.fire.group, this.pit,
       this.hazards.root, this.prints.mesh, this.blobs, this.fireHalo.sprite, this.mouthHalo.sprite,
     );
@@ -281,7 +286,7 @@ export class World3D {
       switch (e.type) {
         case 'SnowDepthReduced':
           this.digUntil = this.time + 0.6;
-          if (particles) this.puffs.burst(e.x + 0.5, 0.4, e.y + 0.5, { count: 5, color: 0xffffff, speed: 2.1, up: 2.6, size: 0.1, life: 0.55, spread: 0.4 });
+          if (particles) this.puffs.burst(e.x + 0.5, 0.4, e.y + 0.5, { count: 4, color: 0xffffff, speed: 1.8, up: 2.8, size: 0.05, life: 0.5, spread: 0.4 });
           break;
         case 'IceStageChanged':
           this.shake = Math.max(this.shake, e.stage === 'broken' ? 0.3 : 0.1);
@@ -306,7 +311,7 @@ export class World3D {
         case 'SnowRoped': {
           for (const t of e.tiles) this.roped.add(t.y * s.width + t.x);
           this.ripPayoff(e.tiles);
-          if (particles) for (const t of e.tiles) this.puffs.burst(t.x + 0.5, 0.5, t.y + 0.5, { count: 6, color: 0xffffff, speed: 2.6, up: 4.4, size: 0.15, life: 0.8, spread: 0.5 });
+          if (particles) for (const t of e.tiles) this.puffs.burst(t.x + 0.5, 0.5, t.y + 0.5, { count: 4, color: 0xffffff, speed: 2.2, up: 4.6, size: 0.06, life: 0.8, spread: 0.5 });
           break;
         }
         case 'ResourceCollected': {
@@ -417,7 +422,7 @@ export class World3D {
       adt,
     );
     this.syncGround(s);
-    this.snow.sync(s.snow, this.roped, px, pz, motion && !this.opts.reducedParticles);
+    this.snow.sync(s.snow, this.roped, px, pz, s.player.facing.x, s.player.facing.y, motion && !this.opts.reducedParticles);
     this.roped.clear();
 
     this.updateHero(s, px, pz, adt, motion);
