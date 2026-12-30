@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import type { WorkerRole } from '../contracts';
 import { ball, box, clamp01, cyl, ease, furRing, hash, Kit, loft, paint, ring, sculpt, wobble } from './kit';
+import { RopeHands } from './heave';
 import { surfaceMaterial } from './surfaces';
 
 export type Pose = 'idle' | 'run' | 'dig' | 'help' | 'warm' | 'work' | 'stir' | 'cheer' | 'down' | 'ride' | 'sit';
@@ -292,20 +293,24 @@ export class Figure {
   pose: Pose = 'idle';
   /** 0 = healthy colours, 1 = frozen blue. */
   frost = 0;
-  private readonly body = new THREE.Group();
-  private readonly head = new THREE.Group();
-  private readonly armL = new THREE.Group();
-  private readonly armR = new THREE.Group();
-  private readonly legL = new THREE.Group();
-  private readonly legR = new THREE.Group();
-  private readonly foreL = new THREE.Group();
-  private readonly foreR = new THREE.Group();
-  private readonly shinL = new THREE.Group();
-  private readonly shinR = new THREE.Group();
+  readonly body = new THREE.Group();
+  readonly head = new THREE.Group();
+  readonly armL = new THREE.Group();
+  readonly armR = new THREE.Group();
+  readonly legL = new THREE.Group();
+  readonly legR = new THREE.Group();
+  readonly foreL = new THREE.Group();
+  readonly foreR = new THREE.Group();
+  readonly shinL = new THREE.Group();
+  readonly shinR = new THREE.Group();
   private readonly hat: THREE.Mesh;
   private readonly tool: THREE.Mesh | null;
   private readonly material = surfaceMaterial(0xdcecff, 0.62);
   private readonly owned: THREE.BufferGeometry[] = [];
+  /** Holding and yanking the rope, laid over the pose. */
+  readonly ropeHands = new RopeHands(this);
+  /** The rope is out: the free hand has it unless both are on the shovel. */
+  roped = false;
   private phase = Math.random() * 6;
   private yaw = 0;
   private readonly white = new THREE.Color(0xffffff);
@@ -387,6 +392,7 @@ export class Figure {
   }
 
   update(dt: number, speed: number, loaded: number, motion: boolean): void {
+    this.ropeHands.off();
     const pace = this.pose === 'run' || this.pose === 'dig' ? 6 + speed * 3.4 : this.pose === 'work' ? 9 : this.pose === 'stir' ? 4.5 : 2.4;
     this.phase += dt * pace;
     const s = Math.sin(this.phase);
@@ -554,6 +560,7 @@ export class Figure {
     // The tower of goods sways behind the movement.
     this.pack.rotation.x = -this.body.rotation.x + (motion ? -clamp01(speed / 3) * 0.12 + c * 0.03 * loaded : 0);
     this.pack.rotation.z = -this.body.rotation.z + (motion ? s * 0.035 * loaded : 0);
+    this.ropeHands.on(this.roped && (this.pose === 'run' || this.pose === 'idle'), this.pose === 'idle' ? 1 : 0, dt);
     if (this.tool) this.tool.visible = this.pose !== 'cheer' && this.pose !== 'down';
     this.material.color.lerpColors(this.white, this.ice, clamp01(this.frost) * 0.6);
   }

@@ -115,6 +115,8 @@ export class Snowfield {
   private readonly byTile = new Map<number, Pillar[]>();
   private flying: Flying[] = [];
   private depth: number[] = [];
+  /** When the closing rope reaches a spot (seconds): roped snow tears loose just then. */
+  ropeDelay: ((x: number, z: number) => number) | null = null;
   private readonly m = new THREE.Matrix4();
   private readonly q = new THREE.Quaternion();
   private readonly v = new THREE.Vector3();
@@ -219,7 +221,7 @@ export class Snowfield {
       h: p.h,
       tint: p.tint,
       // Snow leaves in a wave that spreads out from the shovel, not one whole square at a time.
-      delay: roped ? d * 0.05 + k * 0.05 : Math.max(0, d - 0.45) * 0.16 + k * 0.05,
+      delay: roped ? (this.ropeDelay?.(p.x, p.z) ?? d * 0.05) + k * 0.04 : Math.max(0, d - 0.45) * 0.16 + k * 0.05,
       t: 0,
       x: p.x,
       y: p.h - FULL / 2,

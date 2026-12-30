@@ -10,7 +10,7 @@ import { ripSize, type RipSize } from '../content/rope-feel';
 import { pt } from '../content/product-strings';
 import { COAL_PILE } from '../sim/worker-jobs';
 import { tk } from '../ui/strings';
-import { dotTexture, Flame, Footprints, Halo, haloTexture, Particles, ProgressRing, Rope, Snowfall } from './effects';
+import { dotTexture, Flame, Footprints, Halo, haloTexture, Particles, ProgressRing, Snowfall } from './effects';
 import { Figure, HERO_OUTFIT, OUTFITS, SURVIVOR_OUTFITS, type Pose } from './figure';
 import { FinaleView, isParty, RUN_SLED, seatOf } from './finale';
 import { Bridge, heaterModel, sledMesh } from './gear';
@@ -19,8 +19,10 @@ import { clearIce, Hazards, iceBlock } from './hazards';
 import { box, clamp01, ease, hash, Kit, KIT_MATERIAL, lightShadow, popOut, rock } from './kit';
 import { Wolf } from './wolf';
 import { Labels } from './labels';
+import { LoopFrame } from './loop-frame';
 import { QualityPicker, StepBlend } from './motion';
 import { BEACON_HEIGHT, boat, boulder, building, campfire, coalBin, debris, driftwoodGeometry, lanternString, pineGeometry, ropePost, signpost, snowman, STACK_STEP, supplyGeometry, tent, wreck } from './props';
+import { RopeView } from './rope-view';
 import { Snowfield } from './snowfield';
 
 /** Camera turn. Input is rotated by the same angle, so "up" always walks away from the viewer. */
@@ -105,8 +107,11 @@ export class World3D {
   private readonly smoke = new Particles(false, true);
   private readonly sparks = new Particles(true);
   private readonly flakes = new Snowfall();
-  private readonly rope = new Rope();
-  private readonly ropePts: THREE.Vector3[] = [];
+  private readonly rope: RopeView;
+  private readonly loopFrame = new LoopFrame();
+  /** What happens once the closing loop snaps tight. */
+  private onSnap: (() => void) | null = null;
+  private readonly grip = new THREE.Vector3();
   private readonly fire = new Flame();
   private readonly pit = campfire();
   private readonly labels: Labels;
@@ -195,6 +200,8 @@ export class World3D {
     this.look = this.biome.id === DEFAULT_BIOME_ID ? SKIES.tundra : SKIES.coast;
     this.ground = new Ground(level, new THREE.Color(this.biome.groundTint).lerp(new THREE.Color(0xffffff), 0.45).getHex());
     this.snow = new Snowfield(level, this.biome, (x, y) => this.ground.isWater(x, y));
+    this.rope = new RopeView(level);
+    this.snow.ropeDelay = this.rope.delayAt;
     this.fireHalo = new Halo(this.haloTex, 0xff8a35, 3.4, 0.55);
     this.mouthHalo = new Halo(this.haloTex, 0xffb055, 1.5, 0.6);
     const disc = new THREE.CircleGeometry(1, 16);
@@ -210,7 +217,7 @@ export class World3D {
     this.fireLight.position.set(camp.x, 1.9, camp.y + 0.4);
     this.scene.add(
       this.sun, this.sun.target, this.sky, this.fireLight, this.ground.mesh, this.snow.mesh, this.hero.root,
-      this.puffs.mesh, this.smoke.mesh, this.sparks.mesh, this.flakes.points, this.rope.mesh, this.fire.group, this.pit,
+      this.puffs.mesh, this.smoke.mesh, this.sparks.mesh, this.flakes.points, this.rope.root, this.fire.group, this.pit,
       this.hazards.root, this.prints.mesh, this.blobs, this.fireHalo.sprite, this.mouthHalo.sprite,
     );
     this.finale = level.finale ? new FinaleView(level, this.haloTex) : null;
@@ -277,6 +284,8 @@ export class World3D {
     if (this.steps.push(s)) this.reset(s);
     if (!this.ledger.claim(s.tick)) return;
     const particles = !this.opts.reducedParticles;
+    this.rope.step(this.steps.prev, s);
+    if (s.events.some((e) => e.type === 'SnowRoped' || e.type === 'WolfCaught')) this.closeLoop(s);
     for (const e of s.events) {
       switch (e.type) {
         case 'SnowDepthReduced':
@@ -303,12 +312,6 @@ export class World3D {
         case 'PortableHeaterPlaced':
           if (particles) this.sparks.burst(e.x, 0.8, e.y, { count: 14, color: 0xffb03a, speed: 1.4, up: 3.2, size: 0.05, life: 0.8, gravity: 2 });
           break;
-        case 'SnowRoped': {
-          for (const t of e.tiles) this.roped.add(t.y * s.width + t.x);
-          this.ripPayoff(e.tiles);
-          if (particles) for (const t of e.tiles) this.puffs.burst(t.x + 0.5, 0.5, t.y + 0.5, { count: 6, color: 0xffffff, speed: 2.6, up: 4.4, size: 0.15, life: 0.8, spread: 0.5 });
-          break;
-        }
         case 'ResourceCollected': {
           const n = s.resources.find((r) => r.id === e.entityId);
           if (n) this.collect(e.resource, e.amount, n.position.x, n.position.y);
@@ -358,13 +361,8 @@ export class World3D {
           if (particles) this.puffs.burst(s.player.position.x, 0.6, s.player.position.y, { count: 12, color: 0xffffff, speed: 2.6, up: 3, size: 0.12, life: 0.6, spread: 0.3 });
           break;
         case 'WolfDizzy':
-        case 'WolfCaught': {
-          const w = s.wolves?.find((q) => q.id === e.wolfId);
-          if (!w) break;
-          if (particles) this.puffs.burst(w.position.x, 0.2, w.position.y, { count: 16, color: 0xffffff, speed: 3, up: 2.6, size: 0.14, life: 0.7, spread: 0.4 });
-          if (e.type === 'WolfCaught') this.confetti(w.position.x, 1.2, w.position.y, 18);
+          this.wolfDown(s, e.wolfId);
           break;
-        }
         case 'GustHit':
           this.shake = Math.max(this.shake, 0.32);
           this.gust = 1;
@@ -428,7 +426,7 @@ export class World3D {
     this.updateFinale(s, px, pz, adt, dt, motion);
     this.updateNodes(s, adt);
     this.updateItems(adt);
-    this.updateRope(s);
+    this.updateRope(s, adt, motion);
     this.updateWeather(s, adt, motion);
     this.updateCamera(s, px, pz, dt, motion);
     this.snow.update({
@@ -624,6 +622,9 @@ export class World3D {
     for (const i of this.items) this.scene.remove(i.mesh);
     this.items = [];
     this.gains = [];
+    this.rope.reset();
+    this.loopFrame.reset();
+    this.onSnap = null;
     this.clearStack();
     for (const r of RESOURCE_TYPES) for (let i = 0; i < (s.player.inventory[r] ?? 0); i++) this.pushStack(r, 1);
     for (const b of this.built.values()) this.drop(b.group);
@@ -698,6 +699,8 @@ export class World3D {
     const towed = s.sled?.attached === true;
     const fresh = !inSnow && !p.collapsed && Math.hypot(x - s.camp.position.x, z - s.camp.position.y) > this.radius - 0.3;
     if (p.moving && !riding) this.prints.step(x, z, Math.atan2(p.facing.x, p.facing.y), fresh);
+    h.roped = (s.rope?.trail.length ?? 0) >= 4;
+    h.ropeHands.heave = this.rope.heave;
     h.update(dt, speed, towed ? 0 : clamp01(this.stack.length / 8), motion);
     if (towed !== this.towed) {
       this.towed = towed;
@@ -802,6 +805,33 @@ export class World3D {
     });
   }
 
+  /** A loop closed: the rope hauls in first, and the payoff waits until it is tight. */
+  private closeLoop(s: SimSnapshot): void {
+    this.onSnap?.();
+    const particles = !this.opts.reducedParticles;
+    const tiles = s.events.flatMap((e) => (e.type === 'SnowRoped' ? e.tiles : []));
+    const wolves = s.events.flatMap((e) => (e.type === 'WolfCaught' ? [e.wolfId] : []));
+    for (const t of tiles) this.roped.add(t.y * s.width + t.x);
+    this.onSnap = () => {
+      this.onSnap = null;
+      if (tiles.length > 0) this.ripPayoff(tiles);
+      for (const id of wolves) {
+        this.wolfDown(s, id);
+        const w = s.wolves?.find((q) => q.id === id);
+        if (w && particles) this.confetti(w.position.x, 1.2, w.position.y, 18);
+      }
+      if (tiles.length === 0) this.shake = Math.max(this.shake, 0.22);
+    };
+    if (!this.steps.prev) return this.onSnap();
+    const dir = this.rope.close(this.steps.prev, s, tiles, ripSize(tiles.length), wolves, !this.opts.reducedMotion);
+    this.hero.ropeHands.aim(dir.x, dir.z, this.hero.root.rotation.y);
+  }
+
+  private wolfDown(s: SimSnapshot, id: string): void {
+    const w = s.wolves?.find((q) => q.id === id);
+    if (w && !this.opts.reducedParticles) this.puffs.burst(w.position.x, 0.2, w.position.y, { count: 16, color: 0xffffff, speed: 3, up: 2.6, size: 0.14, life: 0.7, spread: 0.4 });
+  }
+
   /** Bigger loops shake harder, throw gold sparks and are shouted out by size. */
   private ripPayoff(tiles: readonly { readonly x: number; readonly y: number }[]): void {
     const size = ripSize(tiles.length);
@@ -810,7 +840,7 @@ export class World3D {
     const x = tiles.reduce((a, t) => a + t.x + 0.5, 0) / tiles.length;
     const z = tiles.reduce((a, t) => a + t.y + 0.5, 0) / tiles.length;
     this.punch = size === 'huge' ? 1 : 0.55;
-    this.gains.push({ x, y: 1.6, z, text: `${pt(size === 'huge' ? 'world.ripHuge' : 'world.ripBig')} \u00d7${tiles.length}`, r: null, t: -0.12, rip: size });
+    this.gains.push({ x, y: 1.6, z, text: `${pt(size === 'huge' ? 'world.ripHuge' : 'world.ripBig')} \u00d7${tiles.length}`, r: null, t: -0.04, rip: size });
     if (this.opts.reducedParticles) return;
     this.sparks.burst(x, 0.6, z, { count: size === 'huge' ? 60 : 26, color: 0xffd23f, speed: size === 'huge' ? 6 : 4.2, up: 6, size: 0.075, life: 1, gravity: 8, spread: 1 });
     if (size === 'huge') this.confetti(x, 1.2, z, 40);
@@ -1051,7 +1081,8 @@ export class World3D {
     for (const w of s.wolves ?? []) {
       const v = this.wolfFor(w.id);
       const was = this.steps.prev?.wolves?.find((q) => q.id === w.id);
-      v.update(w, this.steps.at(was?.position.x, w.position.x, alpha), this.steps.at(was?.position.y, w.position.y, alpha), dt, motion);
+      // Still on its feet until the closing loop gets there.
+      v.update(this.rope.holds(w.id) ? { ...w, mode: 'crouch' } : w, this.steps.at(was?.position.x, w.position.x, alpha), this.steps.at(was?.position.y, w.position.y, alpha), dt, motion);
     }
     for (const [id, v] of this.wolves) v.root.visible = s.wolves?.some((w) => w.id === id) ?? false;
   }
@@ -1268,44 +1299,15 @@ export class World3D {
 
   // ------------------------------------------------------------------ rope, weather, camera
 
-  private updateRope(s: SimSnapshot): void {
-    const post = this.level.rope;
-    const t = s.rope?.trail;
-    if (!post || !t || t.length < 4 || s.player.collapsed || s.phase === 'won' || this.riding(s)) {
-      this.rope.mesh.visible = false;
-      return;
-    }
-    const pts = this.ropePts;
-    let n = 0;
-    const put = (x: number, y: number, z: number): void => {
-      const p = pts[n] ?? (pts[n] = new THREE.Vector3());
-      p.set(x, y, z);
-      n++;
-    };
-    put(post.x, 0.58, post.y);
-    // Straight run from the post to where the trail starts, sagging slightly.
-    const x0 = t[0]!;
-    const z0 = t[1]!;
-    for (let i = 1; i < 6; i++) {
-      const k = i / 6;
-      put(post.x + (x0 - post.x) * k, 0.58 * (1 - k) + 0.12 * k - Math.sin(k * Math.PI) * 0.1, post.y + (z0 - post.y) * k);
-    }
-    const h = this.hero.root.position;
-    const count = t.length / 2;
-    for (let i = 0; i < count; i++) {
-      const a = Math.max(0, i - 1);
-      const b = Math.min(count - 1, i + 1);
-      // The last stretch rises to the hero's hands. Points under the hero are left out, because the
-      // trail is a step ahead of the drawn hero.
-      const gap = i < count - 6 ? 9 : Math.hypot(t[i * 2]! - h.x, t[i * 2 + 1]! - h.z);
-      if (gap < 0.3) continue;
-      const lift = Math.max(0, 1.2 - gap) * 0.25;
-      put((t[a * 2]! + t[i * 2]! * 2 + t[b * 2]!) / 4, 0.13 + lift, (t[a * 2 + 1]! + t[i * 2 + 1]! * 2 + t[b * 2 + 1]!) / 4);
-    }
-    put(h.x, 0.43, h.z);
-    pts.length = n;
-    this.rope.set(pts, 0.075);
+  private updateRope(s: SimSnapshot, dt: number, motion: boolean): void {
+    if (!this.level.rope) return;
+    const show = !s.player.collapsed && s.phase !== 'won' && !this.riding(s);
+    this.rope.update(s, this.hero.ropeHands.grip(this.grip), this.heroAt.speed, show, dt, motion, this.tear, () => this.onSnap?.());
   }
+  /** Snow bursts up where the rope passes. */
+  private readonly tear = (x: number, z: number): void => {
+    if (!this.opts.reducedParticles) this.puffs.burst(x, 0.5, z, { count: 6, color: 0xffffff, speed: 2.6, up: 4.4, size: 0.15, life: 0.8, spread: 0.5 });
+  };
 
   private updateWeather(s: SimSnapshot, dt: number, motion: boolean): void {
     const w = s.weather;
@@ -1341,7 +1343,7 @@ export class World3D {
 
   /** Ground area on screen, measured from the focus (halves, in tiles). */
   private viewArea(): { yaw: number; halfW: number; far: number; near: number } {
-    const dist = this.viewDistance() * (1 + this.winT * 0.35);
+    const dist = this.viewDistance() * (1 + this.winT * 0.35) * this.loopFrame.zoom;
     const t = Math.tan((FOV * Math.PI) / 360);
     const half = (FOV * Math.PI) / 360;
     const flat = Math.cos(VIEW_PITCH) * dist;
@@ -1364,11 +1366,17 @@ export class World3D {
       this.focus.set(ax, 0, az);
       this.started = true;
     } else {
-      this.focus.x = ease(this.focus.x, ax, motion ? 6 : 30, dt);
-      this.focus.z = ease(this.focus.z, az, motion ? 6 : 30, dt);
+      // A closing loop shifts the view on top of following the hero.
+      const f = this.loopFrame;
+      const x0 = ease(this.focus.x - f.x, ax, motion ? 6 : 30, dt);
+      const z0 = ease(this.focus.z - f.z, az, motion ? 6 : 30, dt);
+      const half = this.viewDistance() * Math.tan((FOV * Math.PI) / 360);
+      const { poly, k } = this.rope.frame;
+      f.update(poly, motion && win === 0 ? k : 0, ax, az, VIEW_YAW, half * this.camera.aspect, half / Math.sin(VIEW_PITCH), dt);
+      this.focus.set(x0 + f.x, 0, z0 + f.z);
     }
     this.punch = Math.max(0, this.punch - dt * 2.2);
-    const dist = this.viewDistance() * (1 + win * 0.35) * (motion ? 1 - this.punch * this.punch * 0.07 : 1);
+    const dist = this.viewDistance() * (1 + win * 0.35) * this.loopFrame.zoom * (motion ? 1 - this.punch * this.punch * 0.07 : 1);
     const yaw = VIEW_YAW + (motion ? win * 0.35 : 0);
     const flat = Math.cos(VIEW_PITCH) * dist;
     this.camera.position.set(this.focus.x + Math.sin(yaw) * flat, Math.sin(VIEW_PITCH) * dist, this.focus.z + Math.cos(yaw) * flat);
