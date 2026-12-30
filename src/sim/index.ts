@@ -1,6 +1,6 @@
 // Public entry for the deterministic simulation. Consumers import from 'src/sim'.
 export { createSim } from './sim';
-export { validateAction } from './actions';
+export { START_BLIZZARD_TARGET, validateAction } from './actions';
 export { serializeState, deserializeState, hashString, migrateState } from './serialization';
 export { createInitialState } from './state';
 export type { GameState } from './state';

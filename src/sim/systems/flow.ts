@@ -2,6 +2,7 @@
 // Level flow: objective progression, blizzard forecast timeline, 30 s finale, failure states,
 // completion and the pre-finale checkpoint trigger (spec 5.11, 5.12, 6, update step 12).
 import { MAX_SNOW_DEPTH, type FailureReason, type ObjectiveDef } from '../../contracts';
+import { START_BLIZZARD_TARGET } from '../actions';
 import type { SimSystem, SystemContext } from '../context';
 import { activePortableHeaters } from '../portable-heater';
 import { litHeaters, requirementMet, warmRadii } from '../snapshot';
@@ -80,7 +81,7 @@ export function stepTimeline(state: GameState, ctx: SystemContext): void {
     return;
   }
   if (w.stage === 'forecast') {
-    const early = ctx.actions.some((a) => a.type === 'CONTEXT_ACTION' && a.targetId === undefined);
+    const early = ctx.actions.some((a) => a.type === 'CONTEXT_ACTION' && a.targetId === START_BLIZZARD_TARGET);
     w.ticksRemaining = early ? 0 : Math.max(0, w.ticksRemaining - 1);
     if (w.ticksRemaining === 0) startBlizzard(state, ctx);
     return;

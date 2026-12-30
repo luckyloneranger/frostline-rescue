@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { warmRadii } from '../../../src/sim/snapshot';
-import { START_BLIZZARD_TARGET, stepFurnace, stepWeather, zoneAt } from '../../../src/sim/systems/survival';
+import { START_BLIZZARD_TARGET } from '../../../src/sim/actions';
+import { stepFurnace, stepWeather, zoneAt } from '../../../src/sim/systems/survival';
 import { BALANCE, count, makeHarness, makeLevel, type Harness } from './harness';
 
 const F1 = BALANCE.furnace.levels[1]!; // inner 3, outer 5, burn 0.025/s, max 10

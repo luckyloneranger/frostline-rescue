@@ -11,6 +11,7 @@ import {
 } from '../contracts';
 import { pt } from '../content/product-strings';
 import type { LevelSummaryStats } from '../persist';
+import { START_BLIZZARD_TARGET } from '../sim';
 import { failureText, resourceLabel, t } from './strings';
 import { highlightText, summaryRows, summaryStats, type SummaryRow } from './summary';
 
@@ -228,7 +229,7 @@ export function contextActionView(snap: SimSnapshot): ButtonView | null {
     return { id: 'place-heater', label: pt('heater.place'), enabled: true, action: { type: 'CONTEXT_ACTION', targetId: carried.id } };
   }
   if (snap.phase === 'playing' && snap.weather.stage === 'forecast') {
-    return { id: 'start-blizzard', label: t('hud.startBlizzard'), enabled: true, action: { type: 'CONTEXT_ACTION' } };
+    return { id: 'start-blizzard', label: t('hud.startBlizzard'), enabled: true, action: { type: 'CONTEXT_ACTION', targetId: START_BLIZZARD_TARGET } };
   }
   return null;
 }

@@ -112,7 +112,7 @@ describe('contextual action', () => {
   it('offers "start storm now" only during the forecast', () => {
     expect(buildHudModel(makeSnapshot()).contextAction).toBeNull();
     const m = buildHudModel(makeSnapshot({ weather: { stage: 'forecast', countdownSec: 10 } }));
-    expect(m.contextAction).toMatchObject({ label: 'Start storm now', action: { type: 'CONTEXT_ACTION' } });
+    expect(m.contextAction).toMatchObject({ label: 'Start storm now', action: { type: 'CONTEXT_ACTION', targetId: 'start-blizzard' } });
     expect(buildHudModel(makeSnapshot({ phase: 'paused', weather: { stage: 'forecast', countdownSec: 10 } })).contextAction).toBeNull();
   });
 });

@@ -22,8 +22,8 @@ Owner: sim-survival (`src/sim/systems/survival.ts`, `tests/unit/survival/`). No 
   to `stranded` and emits `SurvivorFound`. If sim-terrain-resources reveals survivors in step 4, this
   is a no-op (idempotent).
 - Movement: a collapsed player (`player.collapsed`) should not move; survival does not zero `intent`.
-- Early finale: `CONTEXT_ACTION` with `targetId` `'start-blizzard'` (or no targetId) during the
-  forecast starts the blizzard next tick.
+- Early finale: `CONTEXT_ACTION` with `targetId` `'start-blizzard'` during the forecast
+  starts the blizzard next tick. Without a targetId it only feeds the furnace (Space at camp).
 - Phase: survival sets `phase = 'blizzard'` at `BlizzardStarted` and back to `'playing'` at
   `BlizzardEnded` (stage `'cleared'`). Win/fail evaluation stays in sim-base-flow; `fuelOutTicks`
   counts consecutive ticks at 0 fuel for the 15 s furnace-out rule.
