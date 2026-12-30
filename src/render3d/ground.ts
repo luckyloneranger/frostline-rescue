@@ -55,12 +55,16 @@ export class Ground {
         .replace('#include <common>', `#include <common>
 precision highp sampler2DArray;
 varying vec2 vGround; uniform sampler2D uMap; uniform sampler2DArray uSurf; uniform vec2 uSize; uniform vec4 uWarm[${MAX_WARM}]; uniform float uTime; uniform vec3 uTint;
-vec4 surf(vec2 p, float layer){ return texture(uSurf, vec3(p, layer)); }
+// Pattern at p, magnified by k. The level of detail is worked out once, so it may be called inside branches.
+float gLod;
+vec4 surf(vec2 p, float k, vec2 shift, float layer){ return textureLod(uSurf, vec3(p * k + shift, layer), gLod + log2(k)); }
+vec4 surfT(vec2 p, float k, vec2 shift, float layer){ return surf(p.yx, k, shift, layer); }
 float shore(vec2 p){ return texture2D(uMap, p / uSize).r + (textureLod(uSurf, vec3(p * .31 + .11, ${layer('snow')}), 1.).b - .492) * 4.4; }`)
         .replace('#include <color_fragment>', `#include <color_fragment>
 // Snow: soft drifts plus fine grain. tilt collects how far the surface leans, for the lighting below.
-vec4 sn = surf(vGround * .52, ${layer('snow')});
-vec4 sn2 = surf(vGround.yx * .13 + .37, ${layer('snow')});
+gLod = .5 * log2(max(1e-9, max(dot(dFdx(vGround), dFdx(vGround)), dot(dFdy(vGround), dFdy(vGround))))) + 6.6;
+vec4 sn = surf(vGround, .52, vec2(0.), ${layer('snow')});
+vec4 sn2 = surfT(vGround, .13, vec2(.37), ${layer('snow')});
 float lumps = sn2.b * 4. - 3.7;
 vec2 tilt = (sn.rg - .502) * 1.1 + (sn2.rg - .502) * 1.9;
 diffuseColor.rgb *= uTint * (.9 + (sn.b - .47) * 1.3 + sn2.b * .16);
@@ -68,16 +72,20 @@ float shine = 0.;
 float cover = texture2D(uMap, vGround / uSize).g;
 diffuseColor.rgb *= mix(vec3(1.), vec3(.66, .78, .95), smoothstep(.1, 1., cover) * .75);
 float gGlow = 0.;
+float in01 = -9.;
+float melt = (sn2.b - .49) * 6. + (sn.b - .49) * 2.2;
 for (int i = 0; i < ${MAX_WARM}; i++) {
   vec4 w = uWarm[i];
   if (w.z < .05) continue;
   float gd = distance(vGround, w.xy);
-  if (gd > w.z * 2.6 + 1.) continue;
-  float edge = w.z + (sn2.b - .49) * 6. + (sn.b - .49) * 2.2;
-  float in01 = edge - gd;
+  in01 = max(in01, w.z + melt - gd);
+  gGlow += w.w * exp(-gd * gd / max(.5, w.z * w.z * .5));
+}
+diffuseColor.rgb *= mix(1., .86, smoothstep(-.35, 0., in01));
+if (in01 > 0.) {
   float thaw = smoothstep(0., .16, in01);
-  vec4 dirt = surf(vGround * .61, ${layer('soil')});
-  vec4 dirt2 = surf(vGround.yx * .19 + .2, ${layer('soil')});
+  vec4 dirt = surf(vGround, .61, vec2(0.), ${layer('soil')});
+  vec4 dirt2 = surfT(vGround, .19, vec2(.2), ${layer('soil')});
   // Trodden earth: dry and pale by the fire, dark and wet where the snow is melting.
   float wetK = 1. - smoothstep(.1, 1.1, in01 + (dirt2.b - .45) * .8);
   vec3 soil = mix(vec3(.40, .27, .185), vec3(.56, .41, .29), smoothstep(.3, .62, dirt2.b)) * (.35 + dirt.b * 1.35);
@@ -85,23 +93,22 @@ for (int i = 0; i < ${MAX_WARM}; i++) {
   // Last scraps of slush round the rim.
   float slush = smoothstep(.53, .58, sn.b + (.35 - in01) * .16) * step(in01, .9);
   soil = mix(soil, vec3(.74, .79, .86), slush * .8);
-  diffuseColor.rgb = mix(diffuseColor.rgb * mix(1., .86, smoothstep(-.35, 0., in01)), soil, thaw);
+  diffuseColor.rgb = mix(diffuseColor.rgb, soil, thaw);
   tilt = mix(tilt, (dirt.rg - .502) * 2.3, thaw);
-  shine = max(shine, thaw * wetK * (1. - slush) * .5);
-  gGlow += w.w * exp(-gd * gd / max(.5, w.z * w.z * .5));
+  shine = thaw * wetK * (1. - slush) * .5;
 }
 float wv = shore(vGround);
 float wet = smoothstep(.47, .53, wv);
 if (wet > 0.) {
-  vec4 r1 = surf(vGround * .27 + vec2(uTime * .018, uTime * .011), ${layer('water')});
-  vec4 r2 = surf(vGround.yx * .55 - vec2(uTime * .021, -uTime * .024), ${layer('water')});
+  vec4 r1 = surf(vGround, .27, vec2(uTime * .018, uTime * .011), ${layer('water')});
+  vec4 r2 = surfT(vGround, .55, vec2(uTime * -.021, uTime * .024), ${layer('water')});
   float rip = r1.b * 1.1 + r2.b * .7;
   // Dark, clear and cold: deep blue away from the bank, green where it gets shallow.
   float deep = smoothstep(.55, 1., wv);
   vec3 sea = mix(vec3(.10, .40, .50), vec3(.018, .13, .24), deep) * (.6 + rip * .75);
   sea += vec3(.30, .50, .55) * smoothstep(1.42, 1.62, rip) * .5;
   // Skin of new ice along the banks, cracked and pale.
-  vec4 skin = surf(vGround * .8, ${layer('ice')});
+  vec4 skin = surf(vGround, .8, vec2(0.), ${layer('ice')});
   float iceK = smoothstep(.80, .60, wv + (skin.b - .45) * .5);
   sea = mix(sea, vec3(.60, .80, .90) * (.4 + skin.b * 1.2), iceK * .85);
   float bank = 1. - smoothstep(.45, .55, shore(vGround - vec2(.07, .24)));

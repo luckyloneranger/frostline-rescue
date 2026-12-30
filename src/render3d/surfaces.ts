@@ -250,7 +250,7 @@ function drawSurfaces(): THREE.DataArrayTexture {
   t.magFilter = THREE.LinearFilter;
   t.minFilter = THREE.LinearMipmapLinearFilter;
   t.generateMipmaps = true;
-  t.anisotropy = 4;
+  t.anisotropy = 1;
   t.needsUpdate = true;
   return t;
 }

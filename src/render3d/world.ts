@@ -488,12 +488,24 @@ export class World3D {
       const z = side === 2 ? (open ? -7.5 - b * 4 : -1.4 - b * 7) : b * (level.height - 3);
       plant(x, z, 0.85 + hash(i) * 0.6, hash(i + 0.5));
     }
-    const pines = lightShadow(new THREE.InstancedMesh(pineGeometry(), KIT_MATERIAL, spots.length));
-    spots.forEach((s, i) => pines.setMatrixAt(i, s));
-    pines.castShadow = true;
-    pines.receiveShadow = true;
-    pines.frustumCulled = false;
-    this.scene.add(pines);
+    // Planted in bands across the map, so the ones out of view are skipped.
+    const pine = pineGeometry();
+    const bands = new Map<number, THREE.Matrix4[]>();
+    for (const at of spots) {
+      const x = at.elements[12]!;
+      const key = Math.floor(at.elements[14]! / 7) * 3 + (x < 1 ? 0 : x > level.width - 1 ? 2 : 1);
+      const l = bands.get(key);
+      if (l) l.push(at);
+      else bands.set(key, [at]);
+    }
+    for (const l of bands.values()) {
+      const pines = lightShadow(new THREE.InstancedMesh(pine, KIT_MATERIAL, l.length));
+      l.forEach((at, i) => pines.setMatrixAt(i, at));
+      pines.castShadow = true;
+      pines.receiveShadow = true;
+      pines.computeBoundingSphere();
+      this.scene.add(pines);
+    }
     if (coast) {
       const logs = new THREE.InstancedMesh(driftwoodGeometry(), KIT_MATERIAL, 14);
       for (let i = 0; i < 14; i++) {

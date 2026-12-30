@@ -31,6 +31,9 @@ export class StepBlend<T extends Ticked> {
 /** Frames per decision, and frames ignored after a change. */
 const WINDOW = 45;
 const SETTLE = 12;
+/** A struggling device should not have to wait 45 long frames: this much time (ms) is enough to judge. */
+const PATIENCE = 1500;
+const FEWEST = 6;
 /** Median frame times (ms) above which the first two, and the last two, steps are taken. */
 const TARGET = 19;
 const ROUGH = 26;
@@ -46,6 +49,7 @@ export class QualityPicker {
   private readonly start: number;
   private times: number[] = [];
   private skip = SETTLE;
+  private spent = 0;
   private first = 0;
   private locked = false;
 
@@ -57,13 +61,15 @@ export class QualityPicker {
   frame(ms: number): boolean {
     if (this.locked || this.level >= LOWEST_QUALITY) return false;
     if (this.skip > 0) {
-      this.skip--;
+      this.skip -= Math.max(1, Math.floor(ms / 50));
       return false;
     }
     this.times.push(ms);
-    if (this.times.length < WINDOW) return false;
-    const mid = this.times.sort((a, b) => a - b)[WINDOW >> 1]!;
+    this.spent += ms;
+    if (this.times.length < WINDOW && (this.times.length < FEWEST || this.spent < PATIENCE)) return false;
+    const mid = this.times.sort((a, b) => a - b)[this.times.length >> 1]!;
     this.times = [];
+    this.spent = 0;
     if (this.first > 0 && this.level - this.start === 2 && mid > this.first * 0.92) {
       this.locked = true;
       if (mid > 45) return this.set(LOWEST_QUALITY); // far too slow for a frame cap: draw as little as possible

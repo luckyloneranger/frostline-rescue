@@ -61,6 +61,9 @@ describe('quality picker', () => {
     expect(run(new QualityPicker(), (l) => [30, 22, 16.7, 16.7, 16.7][l]!)).toBe(2);
     expect(run(new QualityPicker(), (l) => [80, 60, 45, 34, 25][l]!)).toBe(LOWEST_QUALITY);
   });
+  it('does not make a struggling device wait: a few long frames are enough to step down', () => {
+    expect(run(new QualityPicker(), (l) => [400, 300, 200, 150, 90][l]!, 12)).toBeGreaterThan(0);
+  });
   it('returns to full quality when the screen itself is capped at 30 fps', () => {
     expect(run(new QualityPicker(), () => 33.3)).toBe(0);
   });

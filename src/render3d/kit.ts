@@ -162,7 +162,7 @@ export class Kit {
       return [q, q.boundingSphere!.radius] as const;
     }));
     this.parts.sort((a, b) => sizes.get(b)! - sizes.get(a)!);
-    const least = sizes.get(this.parts[0]!)! * 0.17;
+    const least = sizes.get(this.parts[0]!)! * 0.24;
     const outline = this.parts.reduce((n, q) => n + (sizes.get(q)! >= least ? q.index!.count : 0), 0);
     const g = mergeGeometries(this.parts);
     g.userData = { outline };
@@ -390,7 +390,7 @@ export function loft(rows: readonly Section[], sides = 14, per = 2, shape?: (ang
 
 /** A ring of thick fur with a ragged outline (collars, cuffs and hems). Lies flat round the y axis. */
 export function furRing(r: number, tube: number, n = 18, seed = 1, squash = 1): THREE.BufferGeometry {
-  const g = new THREE.TorusGeometry(r, tube, 7, n * 2);
+  const g = new THREE.TorusGeometry(r, tube, 5, n * 2);
   g.rotateX(Math.PI / 2);
   sculpt(g, (p) => {
     const a = Math.atan2(p.x, p.z);
