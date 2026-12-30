@@ -2,6 +2,7 @@
 // localisation keys"). Used by tests and tooling; the runtime lookup does not import this file.
 import { LEVEL_3_STRINGS } from '../content/level3';
 import { LEVEL_4_STRINGS } from '../content/level4';
+import { TREK_STRINGS } from '../data/trek';
 import { EDITOR_STRINGS_EN } from '../editor/ui/strings';
 import { DAILY_STRINGS_EN } from '../daily/ui/strings';
 import { COSMETICS_STRINGS_EN } from '../cosmetics/ui/strings';
@@ -15,7 +16,7 @@ import { SUPPORTED_LOCALES, localeTable } from './runtime';
 
 /** Every English table the shipped UI registers, joined (each key has one owner). */
 export function englishCatalog(): Readonly<Record<string, string>> {
-  return { ...STRINGS_EN, ...LEVEL_3_STRINGS, ...LEVEL_4_STRINGS, ...PRODUCT_STRINGS_EN, ...PWA_STRINGS, ...ACCESS_STRINGS_EN, ...EDITOR_STRINGS_EN, ...DAILY_STRINGS_EN, ...COSMETICS_STRINGS_EN, ...CLOUD_STRINGS_EN };
+  return { ...STRINGS_EN, ...LEVEL_3_STRINGS, ...LEVEL_4_STRINGS, ...TREK_STRINGS, ...PRODUCT_STRINGS_EN, ...PWA_STRINGS, ...ACCESS_STRINGS_EN, ...EDITOR_STRINGS_EN, ...DAILY_STRINGS_EN, ...COSMETICS_STRINGS_EN, ...CLOUD_STRINGS_EN };
 }
 
 /** English source tables by owner, for duplicate-key checks. */
@@ -24,6 +25,7 @@ export function englishSources(): Readonly<Record<string, Readonly<Record<string
     'src/ui/strings.ts': STRINGS_EN,
     'src/data/level3.ts': LEVEL_3_STRINGS,
     'src/data/level4.ts': LEVEL_4_STRINGS,
+    'src/data/trek.ts': TREK_STRINGS,
     'src/content/product-strings.ts': PRODUCT_STRINGS_EN,
     'src/pwa/update-prompt.ts': PWA_STRINGS,
     'src/i18n/en.ts': ACCESS_STRINGS_EN,

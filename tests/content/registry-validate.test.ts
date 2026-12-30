@@ -3,11 +3,12 @@
 import { describe, expect, it } from 'vitest';
 import { LEVEL_3_STRINGS } from '../../src/content/level3';
 import { LEVEL_4_STRINGS } from '../../src/content/level4';
+import { TREK_STRINGS } from '../../src/data/trek';
 import { LEVELS } from '../../src/content/levels';
 import { validateLevel } from '../../src/content/validate-level';
 import { STRINGS_EN } from '../../src/ui/strings';
 
-const STRINGS = { ...STRINGS_EN, ...LEVEL_3_STRINGS, ...LEVEL_4_STRINGS };
+const STRINGS = { ...STRINGS_EN, ...LEVEL_3_STRINGS, ...LEVEL_4_STRINGS, ...TREK_STRINGS };
 
 describe('registered levels validate', () => {
   for (const level of LEVELS) {

@@ -62,12 +62,12 @@ export function computeLayout(opts: { forecastVisible: boolean; objectiveHasProg
   return {
     objective: { x: 12, y: 24, w: objectiveW, h: objectiveH },
     forecast: { x: 150, y: 24, w: 90, h: 32 },
-    counters: { x: 250, y: 24, w: 128, h: (hint ? 76 : 56) + extra },
+    counters: { x: 250, y: 24, w: 128, h: (hint ? 84 : 56) + extra },
     // Visual spec gives capacity 95..295 and action 286..378, which overlap by 9 px; narrowed
     // both (still centred, tap target >= 44) so regions never collide.
     capacity: { x: 100, y: 788, w: 190, h: 24 },
     contextAction: { x: 294, y: 728, w: 84, h: 84 },
-    pause: { x: 334, y: (hint ? 108 : 88) + extra, w: 44, h: 44 },
+    pause: { x: 334, y: (hint ? 116 : 88) + extra, w: 44, h: 44 },
     condition: { x: 145, y: 752, w: 100, h: 28 },
     warmth: { x: 100, y: 752, w: 190, h: 30 },
     sled: { x: 100, y: 704, w: 190, h: 44 },

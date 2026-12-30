@@ -6,6 +6,8 @@ import { DEFAULT_BALANCE } from '../../../src/content/balance';
 import { LEVELS } from '../../../src/content/levels';
 import { validateLevel } from '../../../src/content/validate-level';
 import { LEVEL_3_STRINGS } from '../../../src/content/level3';
+import { LEVEL_4_STRINGS } from '../../../src/content/level4';
+import { TREK_STRINGS } from '../../../src/data/trek';
 import { STRINGS_EN } from '../../../src/ui/strings';
 import { LEVEL_2 } from '../../../src/data/level2';
 import { LEVEL_3 } from '../../../src/data/level3';
@@ -228,15 +230,15 @@ describe('sled: determinism and saves', () => {
   });
 });
 
-describe('sled placement in Levels 2 and 3', () => {
+describe('sled placement', () => {
   const withSled = LEVELS.filter((l) => l.sled);
 
-  it('Levels 2 and 3 author a sled; Level 1 does not', () => {
-    expect(withSled.map((l) => l.id)).toEqual(['level-2', 'level-3']);
+  it('the hauling levels author a sled; Level 1 does not', () => {
+    expect(withSled.map((l) => l.id)).toEqual(['level-2', 'level-3', 'level-6', 'level-10', 'level-14']);
   });
 
   it.each(withSled.map((l) => [l.id, l] as const))('%s: sled is valid, reachable and nothing mandatory depends on it', (_id, level) => {
-    expect(validateLevel(level, { strings: { ...STRINGS_EN, ...LEVEL_3_STRINGS } })).toEqual([]);
+    expect(validateLevel(level, { strings: { ...STRINGS_EN, ...LEVEL_3_STRINGS, ...LEVEL_4_STRINGS, ...TREK_STRINGS } })).toEqual([]);
     const id = level.sled!.id;
     const refs = [
       ...level.pads.flatMap((p) => p.requires),

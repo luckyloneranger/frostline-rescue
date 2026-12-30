@@ -23,8 +23,8 @@ function setup(store: SaveStore = createSaveStore({ primary: createMemoryStorage
 }
 
 describe('registry', () => {
-  it('registers all three levels in order', () => {
-    expect(LEVEL_ORDER).toEqual(['level-1', 'level-2', 'level-3', 'level-4']);
+  it('registers all fourteen levels in order', () => {
+    expect(LEVEL_ORDER).toEqual(Array.from({ length: 14 }, (_, i) => `level-${i + 1}`));
   });
 });
 
@@ -46,12 +46,12 @@ describe('title flow', () => {
     shell.toTitle();
     expect(log.titles.at(-1)?.canLevelSelect).toBe(true);
     shell.openLevels();
-    expect(log.rows.at(-1)?.map((r) => [r.id, r.unlocked])).toEqual([['level-1', true], ['level-2', true], ['level-3', false], ['level-4', false]]);
+    expect(log.rows.at(-1)?.slice(0, 4).map((r) => [r.id, r.unlocked])).toEqual([['level-1', true], ['level-2', true], ['level-3', false], ['level-4', false]]);
     await shell.startLevel('level-3');
     expect(log.launches.at(-1)?.levelId).not.toBe('level-3');
     const third = await shell.onLevelCompleted('level-3', 10);
     expect(third.next).toBe('level-4'); // P2: Level 4 unlocks after Level 3
-    const last = await shell.onLevelCompleted('level-4', 10);
+    const last = await shell.onLevelCompleted('level-14', 10);
     expect(last.next).toBeNull();
   });
 
