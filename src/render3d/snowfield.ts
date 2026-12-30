@@ -1,11 +1,12 @@
-// The snow: a dense field of chunky pillars that part around the hero, sink as they are dug and fly
-// out when a tile is cleared or a rope loop rips them up. One instanced mesh, refilled every frame
+// The snow: a dense field of chunky pillars that part around the hero, sink as they are dug, and lean,
+// crumble and break into flying lumps when a tile is cleared or a rope loop rips them up. One instanced mesh, refilled every frame
 // with only the pillars near the camera, so the cost does not grow with the map.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { LevelData } from '../contracts';
 import { biomeSnowTint, type BiomeDef } from '../content/biomes';
 import { clamp01, ease, hash, sculpt, wobble } from './kit';
+import { digThrow, lumpSizes, MAX_LUMPS, SnowLumps } from './snowlumps';
 import { snowMaterial } from './surfaces';
 
 const STEP_X = 0.4;
@@ -15,7 +16,24 @@ const FULL = 1.5;
 /** Visible pillar height for snow depth 0..3 (tiles). */
 const HEIGHT = [0, 0.48, 0.8, 1.12] as const;
 const MAX_VISIBLE = 3200;
-const FLY_SEC = 0.95;
+/** How long a pillar visibly gives way before it breaks. */
+const CRUMBLE_SEC = 0.12;
+/** How much of its height snow keeps once somebody has waded through it. */
+const TRODDEN = 0.5;
+const JOSTLE_SEC = 0.4;
+
+/**
+ * Seconds from a loop closing until this pillar bursts. `d` is its distance from the middle of the
+ * loop, `reach` the farthest one's: the rope draws in, so the outside goes first.
+ */
+export function ropedLaunchDelay(d: number, reach: number, k: number): number {
+  return CRUMBLE_SEC + (1 - d / Math.max(0.5, reach)) * 0.2 + k * 0.05;
+}
+
+/** Seconds until dug snow leaves: a wave that spreads out from the shovel, not one whole square at a time. */
+function dugLaunchDelay(d: number, k: number): number {
+  return 0.07 + Math.max(0, d - 0.45) * 0.12 + k * 0.05;
+}
 
 const TOP = new THREE.Color(0xf6fbff);
 const MID = new THREE.Color(0xa9d3f7);
@@ -33,24 +51,22 @@ interface Pillar {
   readonly az: number;
   h: number;
   target: number;
+  /** Snow depth it is coloured for; kept until a breaking pillar is gone. */
+  depth: number;
+  /** How far it is pressed down now, and for good since somebody waded through (0..1). */
+  press: number;
+  trod: number;
+  /** Time left of a wobble, and which way it was knocked. */
   shake: number;
-}
-
-interface Flying {
-  readonly px: number;
-  readonly pz: number;
-  readonly h: number;
-  readonly tint: number;
-  delay: number;
-  t: number;
-  x: number;
-  y: number;
-  z: number;
-  vx: number;
-  vy: number;
-  vz: number;
-  spin: number;
-  readonly axis: THREE.Vector3;
+  sx: number;
+  sz: number;
+  /** Time until it breaks, 0 when it is standing. Then which way it goes and what it breaks into. */
+  breakIn: number;
+  bx: number;
+  bz: number;
+  up: number;
+  most: number;
+  roped: boolean;
 }
 
 const ROUND = 0.2;
@@ -111,15 +127,16 @@ export interface SnowUpdate {
 
 export class Snowfield {
   readonly mesh: THREE.InstancedMesh;
+  readonly lumps: SnowLumps;
   private readonly pillars: Pillar[] = [];
   private readonly byTile = new Map<number, Pillar[]>();
-  private flying: Flying[] = [];
   private depth: number[] = [];
-  private readonly m = new THREE.Matrix4();
-  private readonly q = new THREE.Quaternion();
-  private readonly v = new THREE.Vector3();
-  private readonly s = new THREE.Vector3();
+  private readonly dir = { x: 0, z: 0 };
+  /** Ground direction toward the camera. */
+  private sin = 0;
+  private cos = 1;
 
+  private readonly width: number;
   private detailed = true;
   private readonly biome: BiomeDef;
   private readonly tintColor = new THREE.Color();
@@ -128,6 +145,16 @@ export class Snowfield {
 
   constructor(level: LevelData, biome: BiomeDef, isWater: (x: number, y: number) => boolean) {
     this.biome = biome;
+    this.width = level.width;
+    this.lumps = new SnowLumps({
+      ground: (x, z) => this.surface(x, z),
+      // The rope post, signposts and the fire.
+      posts: [
+        { x: level.camp.x, z: level.camp.y, r: 0.45 },
+        ...(level.rope ? [{ x: level.rope.x, z: level.rope.y, r: 0.14 }] : []),
+        ...level.entities.flatMap((e) => (e.kind === 'clue' && e.clue === 'signpost' ? [{ x: e.x, z: e.y, r: 0.08 }] : [])),
+      ],
+    });
     const mat = snowMaterial();
     const { geometry, ranges } = pillarGeometry();
     this.mesh = new THREE.InstancedMesh(geometry, mat, MAX_VISIBLE);
@@ -162,7 +189,8 @@ export class Snowfield {
         } else continue;
         const turn = hash(n + 0.53) * 6.28;
         const girth = 0.95 + hash(n + 0.91) * 0.16;
-        const p: Pillar = { ax: Math.cos(turn) * girth, az: Math.sin(turn) * girth, x: jx, z: jz, tile, jitter: (hash(n + 0.71) - 0.5) * 0.2, tint: 0.9 + hash(n + 0.13) * 0.14, h: scenery, target: scenery, shake: 0 };
+        const p: Pillar = { ax: Math.cos(turn) * girth, az: Math.sin(turn) * girth, x: jx, z: jz, tile, jitter: (hash(n + 0.71) - 0.5) * 0.2, tint: 0.9 + hash(n + 0.13) * 0.14, h: scenery, target: scenery,
+          depth: 2, press: 0, trod: 0, shake: 0, sx: 0, sz: 0, breakIn: 0, bx: 0, bz: 0, up: 0, most: 0, roped: false };
         if (scenery > 0) p.h = p.target = scenery + p.jitter;
         this.pillars.push(p);
         if (tile >= 0) {
@@ -180,56 +208,167 @@ export class Snowfield {
     return depth <= 0 ? 0 : (HEIGHT[depth] ?? HEIGHT[3]) + p.jitter;
   }
 
-  /** Match the snapshot without effects (first frame, restart, restored checkpoint). */
-  snap(snow: readonly number[]): void {
-    this.flying = [];
-    this.depth = [...snow];
-    for (const p of this.pillars) if (p.tile >= 0) p.h = p.target = this.heightFor(p, snow[p.tile] ?? 0);
+  /** Top of the standing snow, where lumps land. */
+  private surface(x: number, z: number): number {
+    if (x < 0 || z < 0 || x >= this.width) return 0;
+    const d = this.depth[Math.floor(z) * this.width + Math.floor(x)] ?? 0;
+    return d > 0 ? (HEIGHT[d] ?? HEIGHT[3]) - 0.08 : 0;
   }
 
-  /** Apply depth changes. Tiles in `roped` are yanked toward the hero in a wave instead of shovelled aside. */
-  sync(snow: readonly number[], roped: ReadonlySet<number>, heroX: number, heroZ: number, motion: boolean): void {
+  /** Match the snapshot without effects (first frame, restart, restored checkpoint). */
+  snap(snow: readonly number[]): void {
+    this.lumps.clear();
+    this.depth = [...snow];
+    for (const p of this.pillars) {
+      p.breakIn = p.shake = p.press = p.trod = 0;
+      if (p.tile < 0) continue;
+      p.depth = snow[p.tile] ?? 0;
+      p.h = p.target = this.heightFor(p, p.depth);
+    }
+  }
+
+  /**
+   * Apply depth changes. Snow in `roped` tiles is dragged in toward the middle of the loop and bursts
+   * up; the rest is thrown where the shovel points (`faceX`, `faceZ`).
+   */
+  sync(snow: readonly number[], roped: ReadonlySet<number>, heroX: number, heroZ: number, faceX: number, faceZ: number, motion: boolean): void {
+    let cx = 0;
+    let cz = 0;
+    let reach = 0;
+    if (roped.size > 0) {
+      for (const i of roped) {
+        cx += (i % this.width) + 0.5;
+        cz += Math.floor(i / this.width) + 0.5;
+      }
+      cx /= roped.size;
+      cz /= roped.size;
+      for (const i of roped) reach = Math.max(reach, Math.hypot((i % this.width) + 0.5 - cx, Math.floor(i / this.width) + 0.5 - cz));
+      reach += 0.7;
+    }
+    // Share the pool out evenly, so a huge loop does not break richly on one side and vanish on the other.
+    const most = roped.size > 12 ? Math.max(1, Math.floor(MAX_LUMPS / (roped.size * 7.3))) : 3;
     for (let i = 0; i < snow.length; i++) {
       const d = snow[i] ?? 0;
       const old = this.depth[i] ?? 0;
       if (d === old) continue;
       this.depth[i] = d;
+      const rip = roped.has(i);
       for (const p of this.byTile.get(i) ?? []) {
         p.target = this.heightFor(p, d);
-        if (d > old) continue; // drift: grows back in update()
-        p.shake = 0.25;
-        if (d === 0) {
-          if (motion) this.launch(p, roped.has(i), heroX, heroZ);
-          p.h = 0;
+        if (d > old) {
+          // Drift: fresh, untrodden snow grows back in update().
+          p.breakIn = p.trod = 0;
+          p.depth = d;
+          continue;
         }
+        if (!motion) {
+          p.depth = d;
+          if (d === 0) p.h = 0;
+          continue;
+        }
+        if (d === 0) {
+          if (p.h > 0.05) this.giveWay(p, rip, rip ? cx : heroX, rip ? cz : heroZ, reach, faceX, faceZ, most);
+          else p.h = 0;
+        } else {
+          p.depth = d;
+          this.shave(p, heroX, heroZ, faceX, faceZ);
+        }
+      }
+      if (motion && d < old) this.jostle(i);
+    }
+  }
+
+  /** Start a pillar leaning; it breaks up when `breakIn` runs out. */
+  private giveWay(p: Pillar, roped: boolean, fromX: number, fromZ: number, reach: number, faceX: number, faceZ: number, most: number): void {
+    const dx = p.x - fromX;
+    const dz = p.z - fromZ;
+    const d = Math.hypot(dx, dz);
+    const k = hash(p.x * 13.7 + p.z * 7.3);
+    p.roped = roped;
+    p.most = most;
+    if (roped) {
+      // Farther snow is pulled harder, so it all gathers in a heap.
+      p.breakIn = ropedLaunchDelay(d, reach, k);
+      p.bx = -dx * 0.95;
+      p.bz = -dz * 0.95;
+      p.up = 5 + k * 1.6;
+    } else {
+      p.breakIn = dugLaunchDelay(d, k);
+      digThrow(dx, dz, faceX, faceZ, k, this.dir);
+      p.bx = this.dir.x;
+      p.bz = this.dir.z;
+      p.up = this.lift(faceX, faceZ, k);
+    }
+  }
+
+  /** Dug snow goes up less when it flies toward the camera, so it does not cover the hero. */
+  private lift(faceX: number, faceZ: number, k: number): number {
+    const near = (faceX * this.sin + faceZ * this.cos) / (Math.hypot(faceX, faceZ) || 1);
+    return (3.7 + k * 1.3) * (1 - Math.max(0, near) * 0.35);
+  }
+
+  /** One layer dug off: the top breaks loose and the rest settles. */
+  private shave(p: Pillar, heroX: number, heroZ: number, faceX: number, faceZ: number): void {
+    const k = hash(p.x * 5.3 + p.z * 11.9);
+    const top = p.h * (1 - p.press);
+    if (top > 0.12 && k < 0.6) {
+      digThrow(p.x - heroX, p.z - heroZ, faceX, faceZ, k / 0.6, this.dir);
+      const c = this.biomeTint(p.tile, p.depth);
+      this.lumps.add(p.x, top, p.z, 0.12 + k * 0.12, this.dir.x, this.lift(faceX, faceZ, k), this.dir.z, 0, c[0], c[1], c[2]);
+      p.h = Math.max(p.target, p.h - 0.2);
+    }
+    this.knock(p, p.x - heroX, p.z - heroZ, 1);
+  }
+
+  private knock(p: Pillar, dx: number, dz: number, k: number): void {
+    const d = Math.hypot(dx, dz) || 1;
+    p.shake = JOSTLE_SEC;
+    p.sx = (dx / d) * k;
+    p.sz = (dz / d) * k;
+  }
+
+  /** Snow beside a tile that just went sways into the gap and back. */
+  private jostle(tile: number): void {
+    const x = (tile % this.width) + 0.5;
+    const z = Math.floor(tile / this.width) + 0.5;
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+      const t = tile + j * this.width + i;
+      if ((i === 0 && j === 0) || !((this.depth[t] ?? 0) > 0)) continue;
+      for (const p of this.byTile.get(t) ?? []) {
+        const near = 1.15 - Math.hypot(p.x - x, p.z - z);
+        if (near > 0) this.knock(p, x - p.x, z - p.z, 0.5 + near);
       }
     }
   }
 
-  private launch(p: Pillar, roped: boolean, heroX: number, heroZ: number): void {
-    if (p.h < 0.05 || this.flying.length > 900) return;
-    const dx = p.x - heroX;
-    const dz = p.z - heroZ;
-    const d = Math.max(0.15, Math.hypot(dx, dz));
-    const k = hash(p.x * 13.7 + p.z * 7.3);
-    const out = roped ? -(1.2 + d * 0.75) : 2.1 + k * 1.6;
-    this.flying.push({
-      px: p.x,
-      pz: p.z,
-      h: p.h,
-      tint: p.tint,
-      // Snow leaves in a wave that spreads out from the shovel, not one whole square at a time.
-      delay: roped ? d * 0.05 + k * 0.05 : Math.max(0, d - 0.45) * 0.16 + k * 0.05,
-      t: 0,
-      x: p.x,
-      y: p.h - FULL / 2,
-      z: p.z,
-      vx: (dx / d) * out + (k - 0.5) * 1.2,
-      vy: roped ? 5.6 + k * 3 : 2.9 + k * 1.7,
-      vz: (dz / d) * out + (hash(k * 91) - 0.5) * 1.2,
-      spin: (roped ? 7 : 5) * (0.6 + k),
-      axis: new THREE.Vector3(dz / d, (k - 0.5) * 0.6, -dx / d).normalize(),
-    });
+  /** The pillar is gone; what was there of it flies off as solid lumps. */
+  private shatter(p: Pillar, inView: boolean): void {
+    const h = p.h * (1 - p.press);
+    p.h = p.press = p.trod = p.shake = p.depth = 0;
+    if (!inView) return;
+    const c = this.biomeTint(p.tile, 0);
+    let top = h;
+    const d = p.roped ? Math.hypot(p.bx, p.bz) : 0;
+    const sizes = lumpSizes(h, p.most);
+    for (let i = 0; i < sizes.length; i++) {
+      const r = sizes[i]!;
+      const k = hash(p.x * 31.7 + p.z * 17.9 + i * 5.1);
+      const j = hash(p.x * 9.1 + p.z * 43.3 + i * 3.7) - 0.5;
+      // The cap goes highest and farthest, the lower lumps tumble after it.
+      const s = 1 - i * 0.2;
+      const heap = p.roped ? k * Math.max(0, 0.55 - d * 0.1) : 0;
+      this.lumps.add(p.x + j * 0.12, Math.max(r, top - r), p.z + (k - 0.5) * 0.12, r, p.bx * s + j * 1.1, p.up * s, p.bz * s + (k - 0.5) * 1.1, heap, c[0] * p.tint, c[1] * p.tint, c[2] * p.tint);
+      top -= r * 1.6;
+    }
+  }
+
+  private inView(p: Pillar, u: SnowUpdate): boolean {
+    const cx = p.x - u.centerX;
+    const cz = p.z - u.centerZ;
+    // Screen-aligned ground axes: `away` grows toward the top of the screen, where the view widens.
+    const side = cx * this.cos - cz * this.sin;
+    const away = -(cx * this.sin + cz * this.cos);
+    return away <= u.far && away >= -u.near && Math.abs(side) <= u.halfW * (1 + Math.max(-0.2, away * 0.036)) + 1.2;
   }
 
   update(u: SnowUpdate): void {
@@ -243,65 +382,70 @@ export class Snowfield {
       cols[n * 3 + 1] = k * b[1];
       cols[n * 3 + 2] = Math.min(1.08, k * 1.03) * b[2];
     };
-    for (const f of this.flying) {
-      if (n >= MAX_VISIBLE) break;
-      f.delay -= u.dt;
-      if (f.delay <= 0) {
-        f.t += u.dt;
-        f.vy -= 15 * u.dt;
-        f.x += f.vx * u.dt;
-        f.y += f.vy * u.dt;
-        f.z += f.vz * u.dt;
-      }
-      const life = clamp01(f.t / FLY_SEC);
-      const s = life < 0.45 ? 1 : 1 - (life - 0.45) / 0.55;
-      this.q.setFromAxisAngle(f.axis, f.t * f.spin);
-      // Spin about the middle of the visible part, not the buried foot.
-      this.v.set(0, -FULL / 2, 0).applyQuaternion(this.q).multiplyScalar(s);
-      this.v.set(this.v.x + f.x, this.v.y + f.y, this.v.z + f.z);
-      this.m.compose(this.v, this.q, this.s.setScalar(Math.max(0.001, s)));
-      this.m.toArray(mats, n * 16);
-      tint(f.tint, 0, 0);
-      n++;
-    }
-    if (this.flying.length > 0) this.flying = this.flying.filter((f) => f.t < FLY_SEC);
-
-    const cy = Math.cos(u.yaw);
-    const sy = Math.sin(u.yaw);
+    this.cos = Math.cos(u.yaw);
+    this.sin = Math.sin(u.yaw);
     for (const p of this.pillars) {
-      if (p.h !== p.target) p.h = Math.abs(p.h - p.target) < 0.01 ? p.target : ease(p.h, p.target, p.target > p.h ? 3 : 5, u.dt);
+      if (p.breakIn > 0) {
+        p.breakIn -= u.dt;
+        if (p.breakIn <= 0) this.shatter(p, this.inView(p, u));
+      } else if (p.h !== p.target) p.h = Math.abs(p.h - p.target) < 0.01 ? p.target : ease(p.h, p.target, p.target > p.h ? 3 : 7, u.dt);
       if (p.shake > 0) p.shake -= u.dt;
-      if (p.h <= 0.02 || n >= MAX_VISIBLE) continue;
-      const cx = p.x - u.centerX;
-      const cz = p.z - u.centerZ;
-      // Screen-aligned ground axes: `away` grows toward the top of the screen, where the view widens.
-      const side = cx * cy - cz * sy;
-      const away = -(cx * sy + cz * cy);
-      if (away > u.far || away < -u.near || Math.abs(side) > u.halfW * (1 + Math.max(-0.2, away * 0.036)) + 1.2) continue;
+      if (p.h <= 0.02 || n >= MAX_VISIBLE || !this.inView(p, u)) continue;
       // Snow parts around the hero: pillars lean away and get trodden down underfoot.
       const dx = p.x - u.heroX;
       const dz = p.z - u.heroZ;
-      const d = Math.hypot(dx, dz);
+      const d2 = dx * dx + dz * dz;
       let lx = 0;
       let lz = 0;
-      let h = p.h;
-      if (d < 1 && p.tile >= 0) {
+      let want = p.trod;
+      if (d2 < 1 && p.tile >= 0) {
+        const d = Math.sqrt(d2);
         const k = 1 - d;
         const inv = 1 / Math.max(0.12, d);
         lx = dx * inv * k * 0.42;
         lz = dz * inv * k * 0.42;
-        h *= clamp01(0.12 + (d - 0.18) / 0.42);
+        const flat = 1 - clamp01(0.12 + (d - 0.18) / 0.42);
+        if (flat > want) want = flat;
+        // Waded through once, it stays packed down instead of springing up behind the hero.
+        if (u.dt > 0 && flat > p.trod) p.trod = Math.min(1 - TRODDEN, flat);
       }
-      if (p.shake > 0) lx += Math.sin(p.shake * 44 + p.jitter * 60) * 0.18 * p.shake;
+      if (p.press !== want) p.press = Math.abs(p.press - want) < 0.004 ? want : ease(p.press, want, want > p.press ? 26 : 5, u.dt);
+      let h = p.h * (1 - p.press);
+      if (p.shake > 0) {
+        // One heavy sway that dies away, not a rattle.
+        const k = p.shake / JOSTLE_SEC;
+        const a = Math.sin((1 - k) * 9.5 + p.jitter) * k * k * 0.3;
+        lx += p.sx * a;
+        lz += p.sz * a;
+      }
+      let fat = 1;
+      let x = p.x;
+      let z = p.z;
+      if (p.breakIn > 0 && p.breakIn < CRUMBLE_SEC) {
+        // Gives way: tips over, bulges and slumps just before it breaks up.
+        const k = 1 - p.breakIn / CRUMBLE_SEC;
+        const inv = (k * k) / (Math.hypot(p.bx, p.bz) || 1);
+        // The rope catches the foot and drags it in, a shovel pushes the top over.
+        const lean = p.roped ? -0.35 : 0.55;
+        lx += p.bx * inv * lean;
+        lz += p.bz * inv * lean;
+        if (p.roped) {
+          x += p.bx * inv * 0.3;
+          z += p.bz * inv * 0.3;
+        }
+        h *= 1 - k * k * 0.18;
+        fat = 1 + k * 0.14;
+      }
       const o = n * 16;
-      mats[o] = p.ax; mats[o + 1] = 0; mats[o + 2] = -p.az; mats[o + 3] = 0;
+      mats[o] = p.ax * fat; mats[o + 1] = 0; mats[o + 2] = -p.az * fat; mats[o + 3] = 0;
       mats[o + 4] = lx; mats[o + 5] = 1; mats[o + 6] = lz; mats[o + 7] = 0;
-      mats[o + 8] = p.az; mats[o + 9] = 0; mats[o + 10] = p.ax; mats[o + 11] = 0;
-      mats[o + 12] = p.x - lx * (FULL - h); mats[o + 13] = h - FULL; mats[o + 14] = p.z - lz * (FULL - h); mats[o + 15] = 1;
-      tint(p.tint, p.tile >= 0 ? (this.depth[p.tile] ?? 0) : 2, Math.max(0, p.tile));
+      mats[o + 8] = p.az * fat; mats[o + 9] = 0; mats[o + 10] = p.ax * fat; mats[o + 11] = 0;
+      mats[o + 12] = x - lx * (FULL - h); mats[o + 13] = h - FULL; mats[o + 14] = z - lz * (FULL - h); mats[o + 15] = 1;
+      tint(p.tint, p.depth, Math.max(0, p.tile));
       n++;
     }
     this.mesh.count = n;
+    this.lumps.update(u.dt, u.heroX, u.heroZ);
     // Send only the pillars in use.
     for (const [a, size] of [[this.mesh.instanceMatrix, 16], [this.mesh.instanceColor as THREE.InstancedBufferAttribute, 3]] as const) {
       a.clearUpdateRanges();
@@ -324,9 +468,11 @@ export class Snowfield {
   /** Simpler pillars for slow devices. */
   setDetail(on: boolean): void {
     this.detailed = on;
+    this.lumps.setDetail(on);
   }
 
   dispose(): void {
+    this.lumps.dispose();
     this.mesh.geometry.dispose();
     (this.mesh.material as THREE.Material).dispose();
     this.mesh.dispose();
