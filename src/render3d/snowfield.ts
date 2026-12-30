@@ -2,6 +2,7 @@
 // out when a tile is cleared or a rope loop rips them up. One instanced mesh, refilled every frame
 // with only the pillars near the camera, so the cost does not grow with the map.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { LevelData } from '../contracts';
 import { biomeSnowTint, type BiomeDef } from '../content/biomes';
 import { clamp01, ease, hash, rimMaterial } from './kit';
@@ -48,12 +49,25 @@ interface Flying {
   readonly axis: THREE.Vector3;
 }
 
-function pillarGeometry(fine: boolean): THREE.BufferGeometry {
-  const r = 0.2;
-  const outline = fine
-    ? [[0.2, 0], [r * 1.03, FULL - 0.2], [r * 1.01, FULL - 0.12], [r * 0.88, FULL - 0.055], [r * 0.6, FULL - 0.014], [0, FULL]]
-    : [[0.2, 0], [r * 1.02, FULL - 0.16], [r * 0.8, FULL - 0.04], [0, FULL]];
-  const g = new THREE.LatheGeometry(outline.map(([x, y]) => new THREE.Vector2(x, y)), fine ? 12 : 8);
+const ROUND = 0.2;
+/** Silhouettes (radius, height) and sides: normal view, slow devices, and the shadow pass. */
+const SHAPES: readonly { readonly sides: number; readonly outline: readonly (readonly [number, number])[] }[] = [
+  { sides: 10, outline: [[0.2, 0], [ROUND * 1.03, FULL - 0.18], [ROUND * 0.93, FULL - 0.075], [ROUND * 0.6, FULL - 0.014], [0, FULL]] },
+  { sides: 8, outline: [[0.2, 0], [ROUND * 1.02, FULL - 0.16], [ROUND * 0.8, FULL - 0.04], [0, FULL]] },
+  { sides: 6, outline: [[0.2, 0], [ROUND, FULL - 0.1], [0, FULL]] },
+];
+
+/** All three shapes in one buffer; the draw range picks which one is drawn. */
+function pillarGeometry(): { geometry: THREE.BufferGeometry; ranges: readonly { start: number; count: number }[] } {
+  const parts = SHAPES.map((s) => new THREE.LatheGeometry(s.outline.map(([x, y]) => new THREE.Vector2(x, y)), s.sides));
+  let start = 0;
+  const ranges = parts.map((g) => {
+    const count = g.index?.count ?? 0;
+    start += count;
+    return { start: start - count, count };
+  });
+  const g = mergeGeometries(parts);
+  for (const p of parts) p.dispose();
   const p = g.getAttribute('position');
   const col = new Float32Array(p.count * 3);
   const c = new THREE.Color();
@@ -65,7 +79,7 @@ function pillarGeometry(fine: boolean): THREE.BufferGeometry {
   }
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
   g.deleteAttribute('uv');
-  return g;
+  return { geometry: g, ranges };
 }
 
 export interface SnowUpdate {
@@ -93,6 +107,7 @@ export class Snowfield {
   private readonly v = new THREE.Vector3();
   private readonly s = new THREE.Vector3();
 
+  private detailed = true;
   private readonly biome: BiomeDef;
   private readonly tintColor = new THREE.Color();
   /** Biome colour per tile and depth, worked out once. */
@@ -101,7 +116,13 @@ export class Snowfield {
   constructor(level: LevelData, biome: BiomeDef, isWater: (x: number, y: number) => boolean) {
     this.biome = biome;
     const mat = rimMaterial(0xe6f4ff, 0.5, 0.5);
-    this.mesh = new THREE.InstancedMesh(pillarGeometry(true), mat, MAX_VISIBLE);
+    const { geometry, ranges } = pillarGeometry();
+    this.mesh = new THREE.InstancedMesh(geometry, mat, MAX_VISIBLE);
+    // Shadows only need the outline, so they get the simplest shape.
+    const use = (i: number): void => geometry.setDrawRange(ranges[i]!.start, ranges[i]!.count);
+    this.mesh.onBeforeShadow = () => use(2);
+    this.mesh.onBeforeRender = () => use(this.detailed ? 0 : 1);
+    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MAX_VISIBLE * 3), 3);
     this.mesh.frustumCulled = false;
     this.mesh.castShadow = true;
@@ -180,7 +201,8 @@ export class Snowfield {
       pz: p.z,
       h: p.h,
       tint: p.tint,
-      delay: roped ? d * 0.05 + k * 0.05 : k * 0.05,
+      // Snow leaves in a wave that spreads out from the shovel, not one whole square at a time.
+      delay: roped ? d * 0.05 + k * 0.05 : Math.max(0, d - 0.45) * 0.16 + k * 0.05,
       t: 0,
       x: p.x,
       y: p.h - FULL / 2,
@@ -230,7 +252,7 @@ export class Snowfield {
     const cy = Math.cos(u.yaw);
     const sy = Math.sin(u.yaw);
     for (const p of this.pillars) {
-      if (p.h !== p.target) p.h = Math.abs(p.h - p.target) < 0.01 ? p.target : ease(p.h, p.target, p.target > p.h ? 3 : 13, u.dt);
+      if (p.h !== p.target) p.h = Math.abs(p.h - p.target) < 0.01 ? p.target : ease(p.h, p.target, p.target > p.h ? 3 : 5, u.dt);
       if (p.shake > 0) p.shake -= u.dt;
       if (p.h <= 0.02 || n >= MAX_VISIBLE) continue;
       const cx = p.x - u.centerX;
@@ -253,7 +275,7 @@ export class Snowfield {
         lz = dz * inv * k * 0.42;
         h *= clamp01(0.12 + (d - 0.18) / 0.42);
       }
-      if (p.shake > 0) lx += Math.sin(p.shake * 90 + p.jitter * 60) * 0.06;
+      if (p.shake > 0) lx += Math.sin(p.shake * 44 + p.jitter * 60) * 0.18 * p.shake;
       const o = n * 16;
       mats[o] = 1; mats[o + 1] = 0; mats[o + 2] = 0; mats[o + 3] = 0;
       mats[o + 4] = lx; mats[o + 5] = 1; mats[o + 6] = lz; mats[o + 7] = 0;
@@ -263,8 +285,12 @@ export class Snowfield {
       n++;
     }
     this.mesh.count = n;
-    this.mesh.instanceMatrix.needsUpdate = true;
-    (this.mesh.instanceColor as THREE.InstancedBufferAttribute).needsUpdate = true;
+    // Send only the pillars in use.
+    for (const [a, size] of [[this.mesh.instanceMatrix, 16], [this.mesh.instanceColor as THREE.InstancedBufferAttribute, 3]] as const) {
+      a.clearUpdateRanges();
+      a.addUpdateRange(0, n * size);
+      a.needsUpdate = true;
+    }
   }
 
   private biomeTint(tile: number, depth: number): readonly [number, number, number] {
@@ -278,10 +304,9 @@ export class Snowfield {
     return c;
   }
 
-  /** Fewer triangles for slow devices. */
-  simplify(): void {
-    this.mesh.geometry.dispose();
-    this.mesh.geometry = pillarGeometry(false);
+  /** Simpler pillars for slow devices. */
+  setDetail(on: boolean): void {
+    this.detailed = on;
   }
 
   dispose(): void {

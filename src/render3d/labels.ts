@@ -35,6 +35,15 @@ interface Label {
 export class Labels {
   private readonly root = document.createElement('div');
   private readonly items = new Map<string, Label>();
+  private viewW = 1;
+  private viewH = 1;
+
+  /** Told by the view, because asking the page every frame forces a slow layout. */
+  setSize(w: number, h: number): void {
+    this.viewW = w;
+    this.viewH = h;
+  }
+
   constructor(parent: HTMLElement) {
     const style = document.createElement('style');
     style.textContent = CSS;
@@ -89,8 +98,8 @@ export class Labels {
       l.w = l.el.offsetWidth;
       l.h = l.el.offsetHeight;
     }
-    const W = this.root.clientWidth;
-    const H = this.root.clientHeight;
+    const W = this.viewW;
+    const H = this.viewH;
     const p = clampLabelAnchor(x, y, l.w, l.h, { scrollX: 0, scrollY: 0, width: W, height: H }, 6);
     const left = p.x - l.w / 2;
     const top = p.y - l.h;

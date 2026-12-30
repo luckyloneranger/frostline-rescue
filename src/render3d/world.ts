@@ -14,6 +14,7 @@ import { Ground, type Warmth } from './ground';
 import { Hazards } from './hazards';
 import { box, clamp01, ease, hash, Kit, KIT_MATERIAL, popOut } from './kit';
 import { Labels } from './labels';
+import { QualityPicker, StepBlend } from './motion';
 import { BEACON_HEIGHT, boat, boulder, building, campfire, debris, driftwoodGeometry, lanternString, pineGeometry, ropePost, signpost, snowman, STACK_STEP, supplyGeometry, tent, wreck } from './props';
 import { Snowfield } from './snowfield';
 
@@ -22,6 +23,10 @@ export const VIEW_YAW = 0.3;
 const VIEW_PITCH = 0.94;
 const FOV = 38;
 const HERO_SCALE = 1.15;
+/** Where the sun stands relative to the view, and the two axes across its light. */
+const SUN_FROM = new THREE.Vector3(-9, 19, -6);
+const SUN_RIGHT = new THREE.Vector3(0, 1, 0).cross(SUN_FROM).normalize();
+const SUN_UP = SUN_FROM.clone().cross(SUN_RIGHT).normalize();
 
 /** Turn a screen-space move (x right, y down) into world axes for the angled camera. */
 export function screenToWorld(x: number, y: number): { x: number; y: number } {
@@ -111,8 +116,8 @@ export class World3D {
   private gains: { x: number; y: number; z: number; text: string; r: ResourceType | null; t: number }[] = [];
   private readonly ledger = createCueLedger();
   private opts: RenderOptions = { reducedMotion: false, reducedParticles: false };
-  private curr: SimSnapshot | null = null;
-  private prev: SimSnapshot | null = null;
+  private readonly steps = new StepBlend<SimSnapshot>();
+  private readonly heroAt = { x: 0, z: 0, speed: 0 };
   private readonly roped = new Set<number>();
   private readonly focus = new THREE.Vector3();
   private readonly v = new THREE.Vector3();
@@ -124,8 +129,7 @@ export class World3D {
   private storm = 0;
   private winT = 0;
   private emit = 0;
-  private slow = 0;
-  private quality = 0;
+  private readonly quality: QualityPicker;
   private readonly baseRatio: number;
   private readonly resize: ResizeObserver;
   private viewW = 1;
@@ -135,8 +139,9 @@ export class World3D {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.canvas = this.renderer.domElement;
     this.canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block';
-    this.baseRatio = Math.min(2, window.devicePixelRatio || 1);
-    this.renderer.setPixelRatio(this.baseRatio);
+    // Phones have small, dense screens: a little under full density looks the same and leaves the graphics chip headroom.
+    this.baseRatio = Math.min(window.matchMedia('(pointer: coarse)').matches ? 1.75 : 2, window.devicePixelRatio || 1);
+    this.quality = new QualityPicker(((navigator as { deviceMemory?: number }).deviceMemory ?? 8) <= 3 ? 1 : 0);
     this.renderer.toneMapping = THREE.NeutralToneMapping;
     this.renderer.toneMappingExposure = 1.04;
     this.renderer.shadowMap.enabled = true;
@@ -191,10 +196,14 @@ export class World3D {
       this.viewW = Math.max(1, parent.clientWidth);
       this.viewH = Math.max(1, parent.clientHeight);
       this.renderer.setSize(this.viewW, this.viewH, false);
+      this.labels.setSize(this.viewW, this.viewH);
       this.camera.aspect = this.viewW / this.viewH;
       this.camera.updateProjectionMatrix();
     };
+    this.applyQuality();
     measure();
+    // Build the shaders now instead of during the first seconds of play.
+    this.renderer.compile(this.scene, this.camera);
     this.resize = new ResizeObserver(measure);
     this.resize.observe(parent);
   }
@@ -239,12 +248,13 @@ export class World3D {
 
   /** Called for every simulation step, so no event is missed when several steps share a frame. */
   ingestStep(s: SimSnapshot): void {
+    if (this.steps.push(s)) this.reset(s);
     if (!this.ledger.claim(s.tick)) return;
     const particles = !this.opts.reducedParticles;
     for (const e of s.events) {
       switch (e.type) {
         case 'SnowDepthReduced':
-          this.digUntil = this.time + 0.35;
+          this.digUntil = this.time + 0.6;
           if (particles) this.puffs.burst(e.x + 0.5, 0.4, e.y + 0.5, { count: 5, color: 0xffffff, speed: 2.1, up: 2.6, size: 0.1, life: 0.55, spread: 0.4 });
           break;
         case 'IceStageChanged':
@@ -320,14 +330,14 @@ export class World3D {
     const frozen = s.phase === 'paused' || s.phase === 'failed';
     const adt = frozen ? 0 : dt;
     this.time += adt;
-    if (this.curr === null || s.tick < this.curr.tick || s.tick > this.curr.tick + 40) this.reset(s);
-    if (this.curr !== s) {
-      this.prev = this.curr;
-      this.curr = s;
-    }
+    if (this.steps.push(s)) this.reset(s);
+    const prev = this.steps.prev;
     const motion = !this.opts.reducedMotion;
-    const px = this.lerp(this.prev?.player.position.x, s.player.position.x, alpha);
-    const pz = this.lerp(this.prev?.player.position.y, s.player.position.y, alpha);
+    const { x: px, z: pz } = this.moveHero(
+      this.steps.at(prev?.player.position.x, s.player.position.x, alpha),
+      this.steps.at(prev?.player.position.y, s.player.position.y, alpha),
+      adt,
+    );
     this.syncGround(s);
     this.snow.sync(s.snow, this.roped, px, pz, motion && !this.opts.reducedParticles);
     this.roped.clear();
@@ -350,7 +360,7 @@ export class World3D {
     this.sparks.update(adt);
     this.updateLabels(s, adt);
     this.renderer.render(this.scene, this.camera);
-    this.watchSpeed(dtMs);
+    if (document.visibilityState !== 'hidden' && this.time > 0.5 && this.quality.frame(dtMs)) this.applyQuality();
   }
 
   destroy(): void {
@@ -494,7 +504,6 @@ export class World3D {
   }
 
   private reset(s: SimSnapshot): void {
-    this.prev = null;
     this.snow.snap(s.snow);
     this.puffs.clear();
     this.smoke.clear();
@@ -541,9 +550,21 @@ export class World3D {
     });
   }
 
-  private lerp(a: number | undefined, b: number, k: number): number {
-    if (a === undefined || Math.abs(b - a) > 2) return b;
-    return a + (b - a) * clamp01(k);
+  /** The hero as drawn: rounds off the sudden speed changes at snow edges, starts and stops. */
+  private moveHero(x: number, z: number, dt: number): { readonly x: number; readonly z: number } {
+    const h = this.heroAt;
+    if (!this.started || Math.hypot(x - h.x, z - h.z) > 1.2) {
+      h.x = x;
+      h.z = z;
+      h.speed = 0;
+    } else if (dt > 0) {
+      const nx = ease(h.x, x, 26, dt);
+      const nz = ease(h.z, z, 26, dt);
+      h.speed = ease(h.speed, Math.hypot(nx - h.x, nz - h.z) / dt, 12, dt);
+      h.x = nx;
+      h.z = nz;
+    }
+    return h;
   }
 
   // ------------------------------------------------------------------ hero and carried goods
@@ -560,7 +581,7 @@ export class World3D {
     h.pose = pose;
     h.frost = p.collapsed ? 1 : clamp01((35 - p.condition) / 35);
     if (!p.collapsed) h.face(p.facing.x, p.facing.y, dt);
-    const speed = p.moving ? (inSnow ? 1.5 : 3) : 0;
+    const speed = this.heroAt.speed;
     const towed = s.sled?.attached === true;
     const fresh = !inSnow && !p.collapsed && Math.hypot(x - s.camp.position.x, z - s.camp.position.y) > this.radius - 0.3;
     if (p.moving) this.prints.step(x, z, Math.atan2(p.facing.x, p.facing.y), fresh);
@@ -622,7 +643,7 @@ export class World3D {
       const up = (this.stack.length + i) * 0.14;
       this.fly(r, new THREE.Vector3(x + (hash(i) - 0.5) * 0.4, 0.3, z + (hash(i + 5) - 0.5) * 0.4), () => (this.towed ? this.sled.localToWorld(new THREE.Vector3(0, 0.5, 0)) : this.hero.packPoint(up, new THREE.Vector3())), i * 0.07, () => {
         // Goods may already be handed in by the time the last one lands.
-        const held = this.curr?.player.inventory[r] ?? 0;
+        const held = this.steps.curr?.player.inventory[r] ?? 0;
         if (this.stack.filter((s) => s.r === r).length < held) this.pushStack(r, 0);
       });
     }
@@ -694,9 +715,9 @@ export class World3D {
       }
       ringId.set(sv.position.x, sv.position.y, sv.status === 'warming' ? sv.progress : null);
       if (!shown) return;
-      const was = this.prev?.survivors[i]?.position;
-      const x = this.lerp(was?.x, sv.position.x, alpha);
-      const z = this.lerp(was?.y, sv.position.y, alpha);
+      const was = this.steps.prev?.survivors[i]?.position;
+      const x = this.steps.at(was?.x, sv.position.x, alpha);
+      const z = this.steps.at(was?.y, sv.position.y, alpha);
       const vx = was ? sv.position.x - was.x : 0;
       const vz = was ? sv.position.y - was.y : 0;
       const speed = Math.hypot(vx, vz) * 20;
@@ -992,8 +1013,11 @@ export class World3D {
     for (let i = 0; i < count; i++) {
       const a = Math.max(0, i - 1);
       const b = Math.min(count - 1, i + 1);
-      const left = count - 1 - i;
-      const lift = left < 4 ? ((4 - left) / 4) * 0.28 : 0;
+      // The last stretch rises to the hero's hands. Points under the hero are left out, because the
+      // trail is a step ahead of the drawn hero.
+      const gap = i < count - 6 ? 9 : Math.hypot(t[i * 2]! - h.x, t[i * 2 + 1]! - h.z);
+      if (gap < 0.3) continue;
+      const lift = Math.max(0, 1.2 - gap) * 0.25;
       put((t[a * 2]! + t[i * 2]! * 2 + t[b * 2]!) / 4, 0.13 + lift, (t[a * 2 + 1]! + t[i * 2 + 1]! * 2 + t[b * 2 + 1]!) / 4);
     }
     put(h.x, 0.43, h.z);
@@ -1065,9 +1089,10 @@ export class World3D {
     this.camera.lookAt(this.focus);
     this.shake = Math.max(0, this.shake - dt * 0.9);
     if (motion && this.shake > 0) {
-      const a = this.shake * 0.42;
-      this.camera.position.x += Math.sin(this.time * 61) * a;
-      this.camera.position.y += Math.sin(this.time * 73) * a * 0.6;
+      // Fades out gently, and slow enough to read as a thud instead of flicker.
+      const a = this.shake * this.shake * 0.75;
+      this.camera.position.x += Math.sin(this.time * 36) * a;
+      this.camera.position.y += Math.sin(this.time * 43) * a * 0.6;
     }
     this.fog.near = dist + 7 - this.storm * 7;
     const blind = 1 - (s.visibilityFactor ?? 1);
@@ -1084,10 +1109,12 @@ export class World3D {
     }
     // Snap the light to whole texels so shadow edges do not crawl as the camera moves.
     const texel = (2 * r) / this.sun.shadow.mapSize.x;
-    const sx = Math.round(this.focus.x / texel) * texel;
-    const sz = Math.round(this.focus.z / texel) * texel;
-    this.sun.target.position.set(sx, 0, sz);
-    this.sun.position.set(sx - 9, 19, sz - 6);
+    const at = this.sun.target.position.copy(this.focus);
+    for (const axis of [SUN_RIGHT, SUN_UP]) {
+      const d = this.focus.dot(axis);
+      at.addScaledVector(axis, Math.round(d / texel) * texel - d);
+    }
+    this.sun.position.copy(at).add(SUN_FROM);
   }
 
   // ------------------------------------------------------------------ labels
@@ -1139,25 +1166,18 @@ export class World3D {
     l.end();
   }
 
-  /** Step quality down on slow devices: first resolution and snow detail, then shadows, then resolution again. Never steps back up mid-level. */
-  private watchSpeed(dtMs: number): void {
-    if (document.visibilityState === 'hidden') return;
-    this.slow = this.slow * 0.96 + dtMs * 0.04;
-    if (this.time < 1.2 || this.slow < 26 || this.quality >= 4) return;
-    this.quality++;
-    this.slow = 16;
-    if (this.quality === 1) {
-      this.renderer.setPixelRatio(Math.max(1, this.baseRatio * 0.7));
-      this.snow.simplify();
-    }
-    else if (this.quality === 2) this.renderer.setPixelRatio(Math.min(1, this.baseRatio));
-    else if (this.quality === 3) this.sun.castShadow = false;
-    else this.renderer.setPixelRatio(0.75);
+  /** Steps: lower resolution, then lower still with simpler snow, then no shadows, then the lowest resolution. */
+  private applyQuality(): void {
+    const q = this.quality.level;
+    const r = this.baseRatio;
+    this.renderer.setPixelRatio(q === 0 ? r : q === 1 ? Math.max(1, r * 0.75) : q < 4 ? Math.min(1, r) : 0.75);
     this.renderer.setSize(this.viewW, this.viewH, false);
+    this.snow.setDetail(q < 2);
+    this.sun.castShadow = q < 3;
   }
 
   /** For checks in the browser: renderer cost of the last frame. */
   get stats(): { calls: number; triangles: number; quality: number } {
-    return { calls: this.renderer.info.render.calls, triangles: this.renderer.info.render.triangles, quality: this.quality };
+    return { calls: this.renderer.info.render.calls, triangles: this.renderer.info.render.triangles, quality: this.quality.level };
   }
 }
