@@ -1,12 +1,35 @@
-// A wolf built from the modelling kit: low grey body, big head, bushy tail. Poses follow the sim's mode.
+// A grey wolf: sculpted body with a dark saddle, a thick ruff of fur, jointed legs and a bushy tail.
+// Poses follow the sim's mode.
 import * as THREE from 'three';
 import type { WolfSnapshot } from '../contracts';
-import { ball, box, clamp01, cyl, ease, Kit, rimMaterial, ring } from './kit';
+import { ball, clamp01, cone, ease, hash, Kit, loft, paint, ring, sculpt } from './kit';
+import { surfaceMaterial } from './surfaces';
 
-const FUR = 0x5f7391;
-const DARK = 0x33435e;
-const PALE = 0xdfe9f5;
-const EYE = 0xffc93c;
+const FUR = 0x8d97a6;
+const DARK = 0x4a5261;
+const PALE = 0xe6e8ea;
+const EYE = 0xf0b32c;
+const NOSE = 0x23262e;
+
+const mix = (a: number, b: number, k: number): readonly [number, number, number] => {
+  const c = new THREE.Color(a).lerp(new THREE.Color(b), clamp01(k));
+  return [c.r, c.g, c.b];
+};
+/** Coat colours: pale belly, grey flanks, dark back. `y` is height above the belly line, 0..1. */
+const coat = (y: number, seed: number): readonly [number, number, number] => {
+  const n = (hash(seed) - 0.5) * 0.22;
+  return y + n < 0.4 ? mix(PALE, FUR, (y + n) / 0.4) : mix(FUR, DARK, (y + n - 0.45) / 0.4);
+};
+
+/** Locks of longer fur combed back along the body (-z), so the outline is ragged like a real pelt. */
+function locks(k: Kit, n: number, at: (i: number) => { p: THREE.Vector3; out: THREE.Vector3; len: number; color: readonly [number, number, number] }): void {
+  const up = new THREE.Vector3(0, 1, 0);
+  for (let i = 0; i < n; i++) {
+    const { p, out, len, color } = at(i);
+    const e = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(up, out.normalize()));
+    k.add(paint(cone(len * 0.3, len, 4), () => color), 0xffffff, [p.x, p.y, p.z], [e.x, e.y, e.z], [1, 1, 0.8], 0.2);
+  }
+}
 
 export class Wolf {
   readonly root = new THREE.Group();
@@ -15,7 +38,7 @@ export class Wolf {
   private readonly tail = new THREE.Group();
   private readonly legs: THREE.Group[] = [];
   private readonly knots: THREE.Mesh;
-  private readonly material = rimMaterial(0xdcecff, 0.8);
+  private readonly material = surfaceMaterial(0xdcecff, 0.5);
   private readonly geos: THREE.BufferGeometry[] = [];
   private t = 0;
   private gait = 0;
@@ -32,36 +55,78 @@ export class Wolf {
     };
     this.root.add(this.body);
     this.body.add(this.head, this.tail);
-    // Facing +z, like the people.
-    mk(this.body, new Kit()
-      .add(ball(0.25, 14, 10), FUR, [0, 0.5, 0.2], [0, 0, 0], [0.95, 1, 1.05])
-      .add(ball(0.21, 14, 10), FUR, [0, 0.47, -0.2], [0, 0, 0], [0.9, 0.95, 1.3])
-      .add(ball(0.17, 12, 8), PALE, [0, 0.41, 0.31], [0, 0, 0], [0.95, 1, 0.8], 0.05)
-      .add(ball(0.17, 12, 8), DARK, [0, 0.63, 0], [0, 0, 0], [0.7, 0.5, 2]));
+    // Facing +z, like the people. Sections run from rump to neck and are laid down along z.
+    const flat = [Math.PI / 2, 0, 0] as const;
+    const trunk = loft([[-0.42, 0.03, 0.03, 0, -0.52], [-0.38, 0.1, 0.12, 0, -0.51], [-0.24, 0.125, 0.155, 0, -0.5], [-0.05, 0.118, 0.14, 0, -0.51], [0.12, 0.145, 0.185, 0, -0.49], [0.26, 0.14, 0.185, 0, -0.51], [0.36, 0.11, 0.14, 0, -0.56], [0.44, 0.08, 0.1, 0, -0.62]], 16, 2);
+    // Before it is laid down, -z is up.
+    const pelt = new Kit().use('fur').add(paint(trunk, (p) => coat((-p.z - 0.34) / 0.34, p.x * 91 + p.y * 37 + p.z * 53)), 0xffffff, [0, 0, 0], flat, 1, 0);
+    locks(pelt, 74, (i) => {
+      const t = (i % 37) / 37;
+      const a = (hash(i * 1.7) - 0.5) * 4.2;
+      const ruff = i < 48;
+      const z = ruff ? 0.18 + t * 0.24 : -0.34 + t * 0.5;
+      const r = ruff ? 0.15 - t * 0.035 : 0.115;
+      const cy = ruff ? 0.5 + t * 0.09 : 0.5;
+      const y = Math.cos(a) * r * 1.18;
+      return {
+        p: new THREE.Vector3(Math.sin(a) * r, cy + y, z),
+        out: new THREE.Vector3(Math.sin(a) * 0.5, Math.cos(a) * 0.5, -1),
+        len: ruff ? 0.12 + hash(i) * 0.06 : 0.09 + hash(i) * 0.04,
+        color: coat((cy + y - 0.34) / 0.34, i),
+      };
+    });
+    mk(this.body, pelt);
+
     this.head.position.set(0, 0.68, 0.42);
-    const h = new Kit()
-      .add(ball(0.2, 14, 10), FUR, [0, 0, 0], [0, 0, 0], [1.05, 0.95, 1])
-      .add(ball(0.11, 12, 8), PALE, [0, -0.05, 0.19], [0, 0, 0], [0.85, 0.75, 1.35], 0.05)
-      .add(ball(0.045, 8, 6), 0x1a2233, [0, -0.01, 0.345], [0, 0, 0], 1, 0);
+    const h = new Kit().use('fur');
+    const skull = loft([[-0.1, 0.05, 0.06], [-0.05, 0.098, 0.095], [0.03, 0.108, 0.1], [0.1, 0.085, 0.082, 0, 0.01], [0.15, 0.052, 0.055, 0, 0.028], [0.23, 0.043, 0.044, 0, 0.034], [0.28, 0.034, 0.034, 0, 0.032], [0.3, 0, 0, 0, 0.03]], 16, 2);
+    h.add(paint(skull, (p) => {
+      // Dark crown, pale cheeks and muzzle sides, dark bridge of the nose.
+      const top = -p.z / 0.1;
+      const n = (hash(p.x * 71 + p.y * 33) - 0.5) * 0.2;
+      return top + n > 0.25 ? mix(FUR, DARK, (top + n - 0.25) * 1.3 * (p.y > 0.12 ? 0.8 : 1)) : mix(PALE, FUR, top + n + (p.y < 0.02 ? 0.6 : 0.1));
+    }), 0xffffff, [0, 0.01, 0], flat, 1, 0);
+    h.use('skin').add(loft([[0.08, 0.05, 0.02], [0.18, 0.036, 0.017], [0.255, 0.024, 0.012], [0.265, 0, 0]], 9, 1), 0x5a4a4c, [0, -0.052, 0], [Math.PI / 2 + 0.05, 0, 0]);
+    h.use('gloss').add(ball(0.026, 9, 7), NOSE, [0, 0.0, 0.295], [0, 0, 0], [1.1, 0.85, 0.8], 0);
     for (const s of [-1, 1]) {
-      h.add(new THREE.ConeGeometry(0.075, 0.2, 5), DARK, [s * 0.115, 0.2, -0.03], [-0.1, 0, s * -0.18])
-        .add(ball(0.035, 8, 6), EYE, [s * 0.085, 0.045, 0.165], [0, 0, 0], [1, 0.8, 0.7], 0)
-        .add(ball(0.015, 6, 5), 0x1a2233, [s * 0.085, 0.045, 0.19], [0, 0, 0], 1, 0)
-        .add(box(0.095, 0.025, 0.03), DARK, [s * 0.085, 0.09, 0.165], [0, 0, s * 0.35]);
+      const ear = sculpt(new THREE.ConeGeometry(0.052, 0.15, 9, 2), (p) => { p.z *= p.z > 0 ? 0.15 : 0.6; });
+      h.use('fur').add(ear, DARK, [s * 0.066, 0.135, -0.03], [-0.12, s * 0.35, s * -0.2]).add(new THREE.ConeGeometry(0.032, 0.11, 6), 0xb59a92, [s * 0.066, 0.125, -0.022], [-0.12, s * 0.35, s * -0.2], [1, 1, 0.3], 0);
+      h.use('gloss').add(ball(0.0215, 9, 7), NOSE, [s * 0.054, 0.045, 0.108], [0, s * 0.5, -s * 0.35], [1.25, 0.72, 0.7], 0)
+        .add(ball(0.017, 9, 7), EYE, [s * 0.055, 0.046, 0.1135], [0, s * 0.5, -s * 0.35], [1.1, 0.8, 0.7], 0).add(ball(0.0075, 6, 5), 0x14161c, [s * 0.056, 0.046, 0.1245], [0, 0, 0], 1, 0);
+      h.use('fur').add(loft([[-0.035, 0.004, 0.006], [0, 0.012, 0.014], [0.035, 0.005, 0.006]], 7, 1), DARK, [s * 0.055, 0.068, 0.108], [0, s * 0.45, Math.PI / 2 + s * 0.42], 1, 0);
+      locks(h, 9, (i) => ({
+        p: new THREE.Vector3(s * (0.09 - (i % 3) * 0.012), -0.055 + i * 0.013, 0.02 - (i % 3) * 0.03),
+        out: new THREE.Vector3(s * 0.8, -0.35, -1),
+        len: 0.09 + hash(i) * 0.03,
+        color: mix(PALE, FUR, i / 10),
+      }));
     }
     mk(this.head, h);
-    this.tail.position.set(0, 0.55, -0.42);
-    mk(this.tail, new Kit().add(ball(0.11, 10, 8), FUR, [0, 0, -0.16], [0, 0, 0], [0.8, 0.8, 1.9]).add(ball(0.075, 8, 6), PALE, [0, 0, -0.36], [0, 0, 0], [0.8, 0.8, 1.3]));
-    for (const [x, z] of [[-0.13, 0.27], [0.13, 0.27], [-0.12, -0.3], [0.12, -0.3]] as const) {
+    this.tail.position.set(0, 0.55, -0.4);
+    const brush = new Kit().use('fur').add(paint(loft([[0.03, 0.03, 0.03], [-0.06, 0.045, 0.045], [-0.18, 0.075, 0.075, 0, 0.02], [-0.3, 0.07, 0.07, 0, 0.03], [-0.4, 0.035, 0.035, 0, 0.02], [-0.45, 0, 0, 0, 0.01]], 11, 2), (p) => (p.y < -0.34 ? mix(DARK, DARK, 0) : coat(0.55 - p.z * 3, p.x * 80 + p.y * 31))), 0xffffff, [0, 0, 0], flat, 1, 0);
+    locks(brush, 16, (i) => ({
+      p: new THREE.Vector3(Math.sin(i * 2.4) * 0.05, Math.cos(i * 2.4) * 0.05 - 0.02, -0.12 - (i / 16) * 0.24),
+      out: new THREE.Vector3(Math.sin(i * 2.4) * 0.35, Math.cos(i * 2.4) * 0.35, -1),
+      len: 0.11,
+      color: coat(0.6 + Math.cos(i * 2.4) * 0.35, i),
+    }));
+    mk(this.tail, brush);
+    for (const [x, z] of [[-0.09, 0.27], [0.09, 0.27], [-0.085, -0.27], [0.085, -0.27]] as const) {
       const g = new THREE.Group();
-      g.position.set(x, 0.38, z);
-      mk(g, new Kit().add(cyl(0.065, 0.05, 0.34, 8), FUR, [0, -0.17, 0]).add(ball(0.065, 8, 6), PALE, [0, -0.34, 0.025], [0, 0, 0], [1, 0.6, 1.3]));
+      g.position.set(x, 0.42, z);
+      // Straight forelegs; hind legs with a strong thigh and a hock that bends back.
+      const leg = z > 0
+        ? loft([[0.09, 0.02, 0.03], [0.04, 0.062, 0.085], [-0.08, 0.05, 0.062], [-0.2, 0.034, 0.038, 0, 0.004], [-0.31, 0.029, 0.032], [-0.375, 0.034, 0.045, 0, 0.018], [-0.41, 0.038, 0.058, 0, 0.032], [-0.42, 0.034, 0.052, 0, 0.032]], 11, 2)
+        : loft([[0.1, 0.02, 0.03], [0.04, 0.07, 0.11, 0, 0.01], [-0.08, 0.058, 0.09, 0, 0.022], [-0.18, 0.036, 0.045, 0, -0.03], [-0.25, 0.027, 0.032, 0, -0.062], [-0.35, 0.027, 0.031, 0, -0.03], [-0.41, 0.037, 0.056, 0, -0.002], [-0.42, 0.033, 0.05, 0, -0.002]], 11, 2);
+      const kit = new Kit().use('fur').add(paint(leg, (p) => mix(FUR, PALE, -p.y * 2.4 + (hash(p.x * 63 + p.y * 41) - 0.5) * 0.25)), 0xffffff, [0, 0, 0], [0, 0, 0], 1, 0);
+      for (let i = -1; i <= 1; i++) kit.use('gloss').add(cone(0.007, 0.026, 4), NOSE, [i * 0.018, -0.412, (z > 0 ? 0.088 : 0.054)], [1.9, 0, 0], 1, 0);
+      mk(g, kit);
       this.body.add(g);
       this.legs.push(g);
     }
     // Rope wound round it once it is caught.
-    const r = new Kit();
-    for (const [z, y] of [[0.16, 0], [0, 0.4], [-0.16, -0.3]] as const) r.add(ring(0.27, 0.04, 18), 0xffa51f, [0, 0.48, z], [y * 0.4, 0, y]);
+    const r = new Kit().use('rope');
+    for (const [z, y] of [[0.18, 0], [0.13, 0.12], [0, 0.4], [-0.04, 0.3], [-0.17, -0.3], [-0.22, -0.2]] as const) r.add(ring(0.2, 0.024, 20, 7), 0xe0a53c, [0, 0.49, z], [y * 0.4, 0, y], [0.92, 1.08, 1]);
     this.knots = mk(this.body, r);
     this.knots.visible = false;
     this.root.scale.setScalar(1.3);

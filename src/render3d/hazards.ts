@@ -3,10 +3,41 @@
 import * as THREE from 'three';
 import type { AvalancheSnapshot, FragileIceSnapshot, HazardsSnapshot } from '../contracts';
 import { box, clamp01, hash, Kit, KIT_MATERIAL, rock } from './kit';
+import { surfaceMaterial } from './surfaces';
 
-const ICE_MATERIAL = new THREE.MeshLambertMaterial({ color: 0xb4e6fb, emissive: 0x1d4f70, transparent: true, opacity: 0.88 });
+const ICE_MATERIAL = surfaceMaterial(0xe4f6ff, 0.5);
+ICE_MATERIAL.emissive.setHex(0x143a55);
+ICE_MATERIAL.transparent = true;
+ICE_MATERIAL.opacity = 0.9;
+const ICE = 0xa9def2;
 const CRACK_MATERIAL = new THREE.MeshBasicMaterial({ color: 0x1b4668 });
 const ALERT_MATERIAL = new THREE.MeshBasicMaterial({ color: 0xff4b3e });
+
+/** Clear ice to look through, for a block round someone who froze. */
+export function clearIce(): THREE.MeshPhongMaterial {
+  const m = surfaceMaterial(0xe4f6ff, 0.9);
+  m.emissive.setHex(0x123f63);
+  m.transparent = true;
+  m.opacity = 0.6;
+  m.depthWrite = false;
+  return m;
+}
+
+/** A person-sized block of ice with smaller spikes growing round its foot. */
+export function iceBlock(): THREE.BufferGeometry {
+  const crystal = (r: number, h: number): THREE.BufferGeometry => {
+    const g = new THREE.CylinderGeometry(r * 0.55, r, h, 6, 1).toNonIndexed();
+    g.computeVertexNormals();
+    return g;
+  };
+  const k = new Kit().use('ice').add(crystal(0.6, 1.5), 0x9fdcff, [0, 0, 0], [0.03, 0, -0.04], 1, 0);
+  for (let i = 0; i < 6; i++) {
+    const a = i * 1.05 + 0.3;
+    const h = 0.4 + hash(i * 3) * 0.45;
+    k.add(crystal(0.15 + hash(i) * 0.07, h), 0xb8e8ff, [Math.sin(a) * 0.55, -0.75 + h / 2, Math.cos(a) * 0.55], [Math.cos(a) * 0.4, a, -Math.sin(a) * 0.4], 1, 0);
+  }
+  return k.geometry(0);
+}
 
 function cracks(count: number, seed: number): THREE.Mesh {
   const k = new Kit();
@@ -60,7 +91,8 @@ export class Hazards {
     const seed = i.position.x * 3.1 + i.position.y * 7.7;
     const group = new THREE.Group();
     group.position.set(i.position.x, 0, i.position.y);
-    const slab = new THREE.Mesh(new THREE.BoxGeometry(1.04, 0.05, 1.04), ICE_MATERIAL);
+    const slab = new Kit().use('ice').add(box(1.04, 0.06, 1.04, 0.015), ICE, [0, 0, 0], [0, 0, 0], 1, 0).mesh(ICE_MATERIAL);
+    slab.castShadow = false;
     slab.position.y = 0.03;
     slab.receiveShadow = true;
     const few = cracks(3, seed);
@@ -70,7 +102,7 @@ export class Hazards {
     const alert = edge.mesh(ALERT_MATERIAL, false);
     const chunks = new THREE.Group();
     for (let c = 0; c < 4; c++) {
-      const m = new THREE.Mesh(new THREE.CylinderGeometry(0.17 + hash(seed + c) * 0.08, 0.15, 0.07, 5), ICE_MATERIAL);
+      const m = new Kit().use('ice').add(rock(0.2 + hash(seed + c) * 0.08, 2, seed + c, 0.1), ICE, [0, 0, 0], [0, 0, 0], [1, 0.3, 1]).mesh(ICE_MATERIAL);
       m.position.set((hash(seed + c * 2) - 0.5) * 0.65, 0.02, (hash(seed + c * 3) - 0.5) * 0.65);
       m.rotation.y = c;
       chunks.add(m);
@@ -114,7 +146,7 @@ gl_FragColor = vec4(c, max(edge * .95, .16 + hatch * .34));
     const right = rect.x + rect.width / 2 > width / 2;
     for (let i = 0; i < 22; i++) {
       const r = 0.2 + hash(i * 1.7) * 0.32;
-      const mesh = new Kit().add(rock(r, 1), 0xf6fbff, [0, 0, 0], [i, i * 2, 0], 1, 0.12).mesh(KIT_MATERIAL);
+      const mesh = new Kit().use('snow').add(rock(r, 2, i, 0.25), 0xf4f9ff, [0, 0, 0], [i, i * 2, 0], 1, 0.12).mesh(KIT_MATERIAL);
       const x = right ? rect.x + rect.width + 0.6 : rect.x - 0.6;
       const reach = 0.3 + hash(i * 5.3) * rect.width;
       this.rollers.push({ mesh, x, z: rect.y + 0.2 + hash(i * 3.9) * (rect.height - 0.4), vx: right ? -1 : 1, r, end: right ? x - reach : x + reach, wait: hash(i * 9.1) * 0.35 });
