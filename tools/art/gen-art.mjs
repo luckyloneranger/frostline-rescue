@@ -561,6 +561,8 @@ function provenance(assets) {
     '',
     'Procedural runtime textures drawn in code by `src/game/game-scene.ts` (warm glow `fx-glow`, particle dot `fx-dot`) are also original and need no file.',
     '',
+    'The Level select pictures (`src/ui/level-art/*.webp`) are renders of the game\'s own three.js models, made by `tools/art/level-map/render.mjs`; original and project-owned.',
+    '',
     'Audio provenance is owned by the audio workstream (`docs/p1/audio.md`).',
     '',
     '| File | Kind | Source script | Tool | Date | Licence |',

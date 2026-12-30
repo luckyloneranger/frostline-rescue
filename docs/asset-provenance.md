@@ -6,6 +6,8 @@ Licence: Original work authored for Frostline Rescue; project-owned, no third-pa
 
 Procedural runtime textures drawn in code by `src/game/game-scene.ts` (warm glow `fx-glow`, particle dot `fx-dot`) are also original and need no file.
 
+The Level select pictures (`src/ui/level-art/*.webp`) are renders of the game's own three.js models, made by `tools/art/level-map/render.mjs`; original and project-owned.
+
 Audio provenance is owned by the audio workstream (`docs/p1/audio.md`).
 
 | File | Kind | Source script | Tool | Date | Licence |
@@ -79,4 +81,3 @@ Audio provenance is owned by the audio workstream (`docs/p1/audio.md`).
 | `public/assets/icons/mute.svg` | hud-icon | `tools/art/gen-art.mjs` | Node.js stdlib, hand-authored SVG | 2026-12-29 | Original, project-owned |
 | `public/assets/icons/sled.svg` | hud-icon | `tools/art/gen-art.mjs` | Node.js stdlib, hand-authored SVG | 2026-12-29 | Original, project-owned |
 | `public/assets/asset-manifest.json` | manifest | `tools/art/gen-art.mjs` | Node.js stdlib | 2026-12-29 | Original, project-owned |
-| `src/ui/level-art/*.webp` | level-select map, level pictures, hero marker | `tools/art/level-map/render.mjs` | Rendered from the game's own three.js models | 2026-12-30 | Original, project-owned |
