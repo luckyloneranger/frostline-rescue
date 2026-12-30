@@ -2,6 +2,8 @@
 // collapse. Bodies are sculpted skins with knees and elbows; every limb section is one draw call.
 import * as THREE from 'three';
 import type { WorkerRole } from '../contracts';
+import { strokeAt, strokePose, type StrokePose } from './dig';
+import { Gait, HIP, KNEE, runShare, solveLeg, Spring, wrapAngle, type LegPose } from './gait';
 import { ball, box, clamp01, cyl, ease, furRing, hash, Kit, loft, paint, ring, sculpt, wobble } from './kit';
 import { surfaceMaterial } from './surfaces';
 
@@ -81,7 +83,7 @@ function goggles(k: Kit, y: number, z: number): void {
   k.use('leather').add(box(0.03, 0.022, 0.02), INK, [0, y + 0.002, z + 0.012], [-0.5, 0, 0]);
 }
 
-/** Tools sit in the right hand: the grip is at (0, -0.17, 0.02) below the elbow. */
+/** Tools sit in the right hand: the grip is at (0, -0.17, 0.02) below the elbow. Shovels are held apart from it. */
 function jobTool(role: WorkerRole): Kit | null {
   switch (role) {
     case 'stoker': {
@@ -100,10 +102,10 @@ function jobTool(role: WorkerRole): Kit | null {
   }
 }
 
-/** Snow shovel held across the body: ash shaft, D-grip and a curved steel blade. */
+/** Snow shovel: ash shaft, D-grip and a curved steel blade. Lies along +z from the grip, scoop side up. */
 function shovel(k: Kit, blade: number, size = 1): void {
-  const tilt = 1.15;
-  const along = (d: number): readonly [number, number, number] => [0.01, -0.17 - Math.cos(tilt) * d, 0.02 + Math.sin(tilt) * d];
+  const tilt = Math.PI / 2;
+  const along = (d: number): readonly [number, number, number] => [0, 0, d];
   k.use('wood').add(cyl(0.018, 0.018, 0.68, 9), 0xc0905c, along(0.12), [Math.PI - tilt, 0, 0]);
   k.use('leather').add(cyl(0.021, 0.021, 0.1, 9), INK, along(0.0), [Math.PI - tilt, 0, 0]);
   k.use('wood').add(ring(0.045, 0.012, 14, 6), 0x9c6d42, along(-0.26), [tilt, 0, 0]);
@@ -252,8 +254,45 @@ function torsoKit(o: Outfit, hero: boolean): Kit {
 }
 
 const ELBOW = 0.17;
-const KNEE = 0.19;
-const HIP = 0.42;
+/** Elbow to palm, where the two hands hold a shovel while digging, and how it lies in one hand. */
+const PALM = 0.175;
+const FRONT_HAND = 0.14;
+const REAR_HAND = -0.23;
+const CARRY = Math.PI / 2 - 1.15;
+/** The body leans from the hips, not from the feet. */
+const PIVOT = 0.34;
+/** In these poses the legs are swung freely; in all others the feet stand on the ground. */
+const LOOSE: ReadonlySet<Pose> = new Set<Pose>(['help', 'cheer', 'down', 'ride', 'sit']);
+
+const V = new THREE.Vector3();
+const HAND = new THREE.Vector3();
+const POLE = new THREE.Vector3();
+const AX = new THREE.Vector3();
+const AY = new THREE.Vector3();
+const M = new THREE.Matrix4();
+const M2 = new THREE.Matrix4();
+const Q = new THREE.Quaternion();
+const E = new THREE.Euler();
+const STROKE = strokePose();
+const LEG: LegPose = { hipZ: 0, side: 0, thigh: 0, knee: 0 };
+
+/** Bend an arm so its palm reaches `hand` (in body space), elbow toward `pole`; `w` blends from the pose it has. */
+function reach(arm: THREE.Object3D, fore: THREE.Object3D, hand: THREE.Vector3, pole: THREE.Vector3, w: number): void {
+  AY.copy(hand).sub(arm.position);
+  const d = Math.min(ELBOW + PALM - 1e-3, Math.max(0.1, AY.length()));
+  AY.normalize();
+  const bend = Math.acos(Math.max(-1, Math.min(1, (d * d - ELBOW * ELBOW - PALM * PALM) / (2 * ELBOW * PALM))));
+  // Axes of the bent arm: along shoulder to hand, and out toward the elbow.
+  AX.copy(pole).addScaledVector(AY, -pole.dot(AY)).normalize();
+  V.crossVectors(AY, AX);
+  M.makeBasis(V, AY, AX);
+  // The same axes for an arm hanging down and bent forward by `bend`.
+  const off = Math.atan2(PALM * Math.sin(bend), ELBOW + PALM * Math.cos(bend));
+  M2.makeBasis(V.set(1, 0, 0), AY.set(0, -Math.cos(off), Math.sin(off)), AX.set(0, -Math.sin(off), -Math.cos(off))).transpose();
+  Q.setFromRotationMatrix(M.multiply(M2));
+  arm.quaternion.slerp(Q, w);
+  fore.rotation.x += (-bend - fore.rotation.x) * w;
+}
 
 function sleeve(o: Outfit): Kit {
   return new Kit().use('cloth').add(loft([[0.055, 0, 0], [0.045, 0.045, 0.045], [0.0, 0.079, 0.077], [-0.09, 0.073, 0.073], [-0.17, 0.067, 0.067], [-0.21, 0.045, 0.045], [-0.225, 0, 0]], 11, 2, (_a, t) => 1 + 0.045 * Math.abs(Math.sin(t * Math.PI * 4))), o.coat);
@@ -308,11 +347,38 @@ export class Figure {
   private readonly owned: THREE.BufferGeometry[] = [];
   private phase = Math.random() * 6;
   private yaw = 0;
+  /** How far it still has to turn: the head looks there first. */
+  private turn = 0;
+  private readonly gait = new Gait();
+  /** Shovel, held apart from the arms so that both hands can work it. */
+  private readonly wield = new THREE.Group();
+  private readonly clod: THREE.Mesh | null = null;
+  /** Position in the shovel stroke 0..1 (0 = strike) and the side of the hero to strike at; null runs at its own pace. */
+  stroke: number | null = null;
+  aim = 0;
+  /** Bend of the load on the back, for goods stacked on it. */
+  readonly sway = { x: 0, z: 0 };
+  private u = 0.7;
+  private digging = 0;
+  private resting = 0;
+  private still = 0;
+  private loose = 0;
+  private aimed = 0;
+  private bent = 0;
+  private tilted = 0;
+  private lifted = 0;
+  private readonly rock = new Spring(140, 8.5);
+  private readonly tip = new Spring(140, 11);
+  private readonly jar = new Spring(420, 17);
+  private readonly loadX = new Spring(110, 8);
+  private readonly loadZ = new Spring(110, 8);
+  /** Eased joint angles of the plain poses: upper arms (x, z), elbows, legs, knees. */
+  private readonly fk = new Float32Array(10);
   private readonly white = new THREE.Color(0xffffff);
   private readonly ice = new THREE.Color(0xa9d4ff);
 
   constructor(outfit: Outfit, hero: boolean) {
-    this.root.add(this.body);
+    this.root.add(this.body, this.wield);
     this.body.add(this.head, this.armL, this.armR, this.pack, this.hands);
     this.hands.position.set(0, 0.55, 0.34);
     this.root.add(this.legL, this.legR);
@@ -336,6 +402,7 @@ export class Figure {
     }
     for (const [leg, low, side] of [[this.legL, this.shinL, -1], [this.legR, this.shinR, 1]] as const) {
       leg.position.set(side * 0.098, HIP, 0);
+      leg.rotation.order = 'ZXY';
       mk(leg, thigh(outfit));
       low.position.set(0, -KNEE, 0);
       leg.add(low);
@@ -343,8 +410,12 @@ export class Figure {
     }
     if (hero) {
       const k = new Kit();
-      shovel(k, 0xc3ced9);
-      this.tool = mk(this.foreR, k);
+      // Painted red: bare steel is lost against the snow.
+      shovel(k, 0xd5402f, 1.15);
+      this.tool = mk(this.wield, k);
+      // Snow lifted on the blade.
+      this.clod = mk(this.wield, new Kit().use('plain').add(sculpt(ball(0.17, 9, 6), (p) => p.multiplyScalar(0.82 + hash(Math.round(p.x * 40) + Math.round(p.z * 40) * 3 + Math.round(p.y * 40) * 7) * 0.4)), 0xf6fbff, [0, 0.07, 0.62], [0, 0, 0], [1.15, 0.62, 1.05], 0));
+      this.clod.visible = false;
     } else this.tool = null;
     this.pack.position.set(0, 0.52, -0.29);
   }
@@ -368,17 +439,33 @@ export class Figure {
     this.jobParts.push(hat);
     const tool = jobTool(role)?.mesh(this.material);
     if (tool) {
-      this.foreR.add(tool);
+      (role === 'stoker' ? this.wield : this.foreR).add(tool);
       this.jobParts.push(tool);
     }
   }
 
-  /** Turn smoothly toward a world direction (x, z). */
+  /** Turn smoothly toward a world direction (x, z). About-turns are quicker. */
   face(x: number, z: number, dt: number, rate = 14): void {
     if (Math.hypot(x, z) < 1e-4) return;
-    const diff = Math.atan2(Math.sin(Math.atan2(x, z) - this.yaw), Math.cos(Math.atan2(x, z) - this.yaw));
-    this.yaw += diff * (1 - Math.exp(-rate * dt));
+    const diff = wrapAngle(Math.atan2(x, z) - this.yaw);
+    this.yaw += diff * (1 - Math.exp(-(rate + Math.max(0, Math.abs(diff) - 1.6) * 5) * dt));
+    this.turn = wrapAngle(Math.atan2(x, z) - this.yaw);
     this.root.rotation.y = this.yaw;
+  }
+
+  /** Something jars the whole body (the blade hits, snow gives way): 1 = a full strike. */
+  jolt(k: number): void {
+    this.jar.v += k * 2.2;
+  }
+
+  /** How hard it is slowing down (tiles/s shed in the last moment). */
+  get braking(): number {
+    return Math.max(0, -this.gait.surge);
+  }
+
+  /** Middle of the shovel blade in world space. */
+  bladePoint(out: THREE.Vector3): THREE.Vector3 {
+    return this.wield.localToWorld(out.set(0, 0.03, 0.66));
   }
 
   /** Local point on the back in world space, `up` tiles above the pack. */
@@ -392,6 +479,13 @@ export class Figure {
     const s = Math.sin(this.phase);
     const c = Math.cos(this.phase);
     const amp = motion ? 1 : 0.35;
+    const digs = this.pose === 'dig';
+    const gait = this.gait;
+    this.digging = ease(this.digging, digs ? 1 : 0, digs ? 16 : 9, dt);
+    gait.update(dt, this.root.position.x, this.root.position.z, this.yaw, this.root.scale.x, digs ? 1 : 0);
+    // g: left foot ahead of the right (-1..1). r: how much it is a run.
+    const g = gait.scissor * amp;
+    const r = runShare(gait.speed) * gait.go;
     let legs = 0;
     let bodyY = 0;
     let lean = 0;
@@ -400,6 +494,10 @@ export class Figure {
     let aRx = 0;
     let aLz = -0.16;
     let aRz = 0.16;
+    let twist = 0;
+    let drop = 0;
+    let shift = 0;
+    let push = 0;
     let headX = 0;
     let headY = 0;
     let fall = 0;
@@ -409,36 +507,23 @@ export class Figure {
     let eR = -0.3;
     let kL = 0.06;
     let kR = 0.06;
-    const stride = (k: number): void => {
-      kL = 0.15 + Math.max(0, -c) * k;
-      kR = 0.15 + Math.max(0, c) * k;
-    };
     switch (this.pose) {
       case 'run':
-        legs = s * 0.8;
-        stride(1.25);
-        eL = -1.15;
-        eR = this.tool ? -0.55 : -1.15;
-        bodyY = Math.abs(c) * 0.075;
-        lean = 0.16 - loaded * 0.05;
-        roll = s * 0.07;
-        aLx = -s * 1.05;
-        aRx = this.tool ? -0.35 + s * 0.3 : s * 1.05;
+        // The arms answer the legs, so they slow down and settle with them.
+        eL = -0.75 - r * 0.4 - Math.max(0, -g) * 0.4;
+        eR = this.tool ? -0.55 : -0.75 - r * 0.4 - Math.max(0, g) * 0.4;
+        lean = 0.05 + r * (0.15 - loaded * 0.05);
+        roll = g * 0.05;
+        twist = g * (0.1 + r * 0.12);
+        aLx = g * (0.45 + r * 0.6);
+        aRx = this.tool ? -0.35 - g * 0.32 : -g * (0.45 + r * 0.6);
         break;
       case 'dig': {
-        // Two-beat scoop: drive in low, then throw.
-        const k = (Math.sin(this.phase * 1.15) + 1) / 2;
-        legs = s * 0.65;
-        stride(0.95);
+        // Both hands work the shovel; see dig.ts for the stroke. Until they have hold of it, reach for it.
         eL = -0.75;
-        eR = -0.45;
-        bodyY = Math.abs(c) * 0.05;
-        lean = 0.36 - k * 0.26;
-        aRx = -0.3 - k * 0.95;
-        aLx = -0.75 - k * 0.75;
-        aLz = 0.45;
-        aRz = -0.1 + k * 0.3;
-        roll = (k - 0.5) * 0.22;
+        eR = -0.6;
+        aLx = -0.9;
+        aRx = -0.5;
         break;
       }
       case 'help':
@@ -513,11 +598,37 @@ export class Figure {
         aLz = -1.1;
         aRz = 1.1;
         break;
-      default:
-        bodyY = (s + 1) * 0.012;
-        aLx = s * 0.05;
-        aRx = this.tool ? -0.3 : -s * 0.05;
-        headY = Math.sin(this.phase * 0.31) * 0.35;
+      default: {
+        // Breathing, weight from one leg to the other, and a look round now and then.
+        const slow = Math.sin(this.phase * 0.27);
+        const easy = gait.go < 0.5 ? 1 : 0;
+        bodyY = s * 0.007;
+        lean = 0.015 - s * 0.018;
+        shift = clamp01(0.5 + slow * 1.6) * 0.06 - 0.03;
+        roll = -shift * 1.1;
+        drop = Math.abs(shift) * 0.25;
+        aLx = s * 0.04 + g * 0.3;
+        aRx = this.tool ? -0.3 : -s * 0.04 - g * 0.3;
+        aLz -= 0.03 + s * 0.02;
+        aRz += 0.03 + s * 0.02;
+        headY = easy * (clamp01(Math.sin(this.phase * 0.43) * 3) - clamp01(Math.sin(this.phase * 0.37 + 2) * 3)) * 0.5;
+        if (this.frost > 0.35 && motion) {
+          // Cold: hunched, rubbing the hands together, stamping the feet.
+          const rub = Math.sin(this.phase * 7);
+          lean += 0.1;
+          aLx = -0.95 + rub * 0.12;
+          aLz = 0.42;
+          eL = -1.25;
+          if (!this.tool) {
+            aRx = -0.95 - rub * 0.12;
+            aRz = -0.42;
+            eR = -1.25;
+          }
+          headY *= 0.4;
+          if (Math.sin(this.phase * 1.3) > 0.2 && Math.sin((this.phase - dt * pace) * 1.3) <= 0.2) gait.stamp();
+          if (Math.sin(this.phase * 1.3 + 2.6) > 0.2 && Math.sin((this.phase - dt * pace) * 1.3 + 2.6) <= 0.2) gait.stamp();
+        }
+      }
     }
     const holding = this.hands.children.length > 0;
     if (holding) {
@@ -528,34 +639,128 @@ export class Figure {
     }
     if (this.jobParts[1]) this.jobParts[1].visible = !holding && this.pose !== 'cheer' && this.pose !== 'down';
     if (this.frost > 0.3 && this.pose !== 'down') roll += Math.sin(this.phase * 16) * 0.02 * amp;
+    // Shovelling: the stroke is timed from outside for the hero; others keep their own steady beat.
+    if (this.stroke !== null) this.u = this.stroke;
+    else {
+      const next = this.u + (digs ? dt / 0.95 : 0);
+      if (next >= 1) this.jolt(1);
+      this.u = next % 1;
+    }
+    const dug = strokeAt(this.u, STROKE);
+    const w = this.digging;
+    this.aimed = ease(this.aimed, this.aim, 9, dt);
+    lean += (dug.lean * (0.55 + 0.45 * amp) - lean) * w;
+    twist += (dug.twist * (1 - loaded * 0.45) * amp + this.aimed * 0.5 - twist) * w;
+    roll += (g * 0.05 - roll) * w;
+    drop += dug.drop * w;
+    push = dug.push * w * amp;
+    // Lean into a start and into bends, brace against a stop; the spring carries it a little past.
+    const lunge = this.rock.step(Math.max(-0.34, Math.min(0.26, gait.surge * 0.13)) * amp, dt);
+    const bank = this.tip.step(Math.max(-0.24, Math.min(0.24, gait.swerve * 0.1)) * amp, dt);
+    const jar = this.jar.step(0, dt) * amp;
+    // Hips: lowest over the planted foot, with a squash when braking or striking.
+    drop += (0.012 + r * 0.03 + w * 0.02 + gait.weight * (0.012 + r * 0.022) * amp + Math.max(0, -lunge) * 0.22) + jar * 0.6;
+    const hipY = HIP - drop + bodyY * amp;
     // Chin up a little, so faces show from the high camera.
-    headX = -lean * 0.7 - (this.pose === 'down' ? 0 : 0.16);
-    const set = (o: THREE.Object3D, x: number, z: number): void => {
-      o.rotation.x = ease(o.rotation.x, x * (this.pose === 'help' || this.pose === 'cheer' ? 1 : 0.4 + 0.6 * amp), 22, dt);
-      o.rotation.z = ease(o.rotation.z, z, 22, dt);
-    };
+    headX = -lean * 0.7 - (this.pose === 'down' ? 0 : 0.16) + lunge * 0.4 + jar * 1.2;
+    headY += Math.max(-0.7, Math.min(0.7, this.turn * 0.8)) - twist * 0.8;
+    const fk = this.fk;
+    const flex = this.pose === 'help' || this.pose === 'cheer' ? 1 : 0.4 + 0.6 * amp;
+    const set = (i: number, v: number): number => (fk[i] = ease(fk[i]!, v, 22, dt));
     // The upper arm gives way by half of what the elbow bends, so hands stay where the pose puts them.
-    set(this.armL, aLx - eL * 0.5, aLz);
-    set(this.armR, aRx - eR * 0.5, aRz);
-    set(this.foreL, eL, 0);
-    set(this.foreR, eR, 0);
-    // A bent knee swings the thigh forward a little.
-    set(this.legL, legs - kL * 0.4 - sit, 0);
-    set(this.legR, -legs - kR * 0.4 - sit, 0);
-    set(this.shinL, kL, 0);
-    set(this.shinR, kR, 0);
-    this.body.position.y = ease(this.body.position.y, bodyY * amp, 30, dt);
-    this.body.rotation.x = ease(this.body.rotation.x, lean, 14, dt);
-    this.body.rotation.z = ease(this.body.rotation.z, roll * amp, 20, dt);
+    this.armL.rotation.set(set(0, (aLx - eL * 0.5) * flex), 0, set(1, aLz));
+    this.armR.rotation.set(set(2, (aRx - eR * 0.5) * flex), 0, set(3, aRz));
+    this.foreL.rotation.x = set(4, eL * flex);
+    this.foreR.rotation.x = set(5, eR * flex);
+    // Legs: a bent knee swings the thigh forward a little.
+    set(6, (legs - kL * 0.4 - sit) * flex);
+    set(7, (-legs - kR * 0.4 - sit) * flex);
+    set(8, kL * flex);
+    set(9, kR * flex);
+    this.loose = ease(this.loose, LOOSE.has(this.pose) ? 1 : 0, 14, dt);
+    // Jumping for joy takes the feet off the ground.
+    const hop = this.pose === 'cheer' ? bodyY * amp : 0;
+    for (const i of [0, 1] as const) {
+      const leg = i ? this.legR : this.legL;
+      const x = (i ? 0.098 : -0.098) + shift * 0.8;
+      const free = this.loose;
+      const p = solveLeg(gait.feet[i], x, hipY, push, 1 - gait.go, LEG);
+      leg.position.set(x, hipY + (HIP + hop - hipY) * free, p.hipZ * (1 - free));
+      leg.rotation.set(p.thigh + (fk[6 + i]! - p.thigh) * free, 0, p.side * (1 - free));
+      (i ? this.shinR : this.shinL).rotation.x = p.knee + (fk[8 + i]! - p.knee) * free;
+    }
+    // Between the strike and the throw the body follows the shovel exactly; plain poses are eased in.
+    const rate = 14 + w * 40;
+    const body = this.body;
+    const bend = (this.bent = ease(this.bent, lean, rate, dt)) + lunge - jar * 1.2;
+    body.rotation.x = bend;
+    body.rotation.y = ease(body.rotation.y, twist, 20 + w * 30, dt);
+    body.rotation.z = (this.tilted = ease(this.tilted, roll * amp, 20, dt)) - bank;
+    this.lifted = ease(this.lifted, hipY - HIP, 40, dt);
+    body.position.set(shift + Math.sin(body.rotation.z) * PIVOT, this.lifted + PIVOT * (1 - Math.cos(bend)), push - Math.sin(bend) * PIVOT);
     this.head.rotation.x = ease(this.head.rotation.x, headX, 14, dt);
-    this.head.rotation.y = ease(this.head.rotation.y, headY * amp, 6, dt);
+    this.head.rotation.y = ease(this.head.rotation.y, headY * amp, 9, dt);
     this.root.rotation.x = ease(this.root.rotation.x, fall * -1.35, 9, dt);
     this.root.rotation.order = 'YXZ';
-    // The tower of goods sways behind the movement.
-    this.pack.rotation.x = -this.body.rotation.x + (motion ? -clamp01(speed / 3) * 0.12 + c * 0.03 * loaded : 0);
-    this.pack.rotation.z = -this.body.rotation.z + (motion ? s * 0.035 * loaded : 0);
+    this.holdShovel(dt, w, digs, dug, jar);
+    // The tower of goods lags behind the movement and swings back.
+    const heavy = 0.4 + 0.6 * loaded;
+    this.loadX.step(motion ? -gait.surge * 0.075 * heavy - clamp01(speed / 3) * 0.05 + gait.weight * r * 0.035 - jar * 0.8 - dug.lean * w * 0.12 : 0, dt);
+    this.loadZ.step(motion ? gait.swerve * 0.075 * heavy + g * 0.05 * heavy : 0, dt);
+    this.pack.rotation.x = -bend + this.loadX.x;
+    this.pack.rotation.z = -body.rotation.z + this.loadZ.x;
+    this.sway.x = this.loadZ.x * -0.35;
+    this.sway.z = this.loadX.x * 0.35;
     if (this.tool) this.tool.visible = this.pose !== 'cheer' && this.pose !== 'down';
     this.material.color.lerpColors(this.white, this.ice, clamp01(this.frost) * 0.6);
+  }
+
+  /** Where the shovel is: carried in one hand, worked with both, or stood on while waiting. The hands follow. */
+  private holdShovel(dt: number, w: number, digs: boolean, dug: StrokePose, jar: number): void {
+    const wield = this.wield;
+    this.still = this.pose === 'idle' && this.gait.go < 0.1 && this.tool ? this.still + dt : 0;
+    this.resting = ease(this.resting, this.still > 0.5 ? 1 : 0, this.still > 0 ? 7 : 16, dt);
+    if (wield.children.length === 0) return;
+    this.body.updateMatrix();
+    this.armR.updateMatrix();
+    this.foreR.updateMatrix();
+    // Carried: lies in the right hand.
+    M.multiplyMatrices(this.body.matrix, this.armR.matrix).multiply(this.foreR.matrix);
+    wield.position.set(0.01, -0.17, 0.02).applyMatrix4(M);
+    wield.quaternion.setFromRotationMatrix(M).multiply(Q.setFromEuler(E.set(CARRY, 0, 0)));
+    const rest = this.resting * (1 - w);
+    if (rest > 0.01) {
+      // Stood upright beside the boot, a hand on the shaft.
+      wield.position.lerp(V.set(0.33, 0.8, 0.14), rest);
+      wield.quaternion.slerp(Q.setFromEuler(E.set(Math.PI / 2 - 0.08, 0.1, 0, 'YXZ')), rest);
+    }
+    if (w > 0.01) {
+      E.set(dug.pitch + jar * 0.6, dug.yaw + this.aimed, dug.roll, 'YXZ');
+      Q.setFromEuler(E);
+      // The stroke places the front hand; the shaft runs back from there.
+      const c = Math.cos(this.aimed);
+      const n = Math.sin(this.aimed);
+      V.set(0, 0, -FRONT_HAND).applyQuaternion(Q);
+      V.x += dug.x * c + dug.z * n;
+      V.y += dug.y;
+      V.z += dug.z * c - dug.x * n;
+      wield.position.lerp(V, w);
+      wield.quaternion.slerp(Q, w);
+    }
+    if (this.clod) {
+      this.clod.visible = digs && dug.load > 0.05;
+      this.clod.scale.setScalar(Math.max(0.01, dug.load));
+    }
+    if (w <= 0.01 && rest <= 0.01) return;
+    // Hands onto the shaft, in the space of the leaning body.
+    M2.copy(this.body.matrix).invert();
+    wield.updateMatrix();
+    wield.matrix.premultiply(M2);
+    HAND.set(0, 0, REAR_HAND + (0.16 - REAR_HAND) * (1 - w)).applyMatrix4(wield.matrix);
+    reach(this.armR, this.foreR, HAND, POLE.set(0.8, -0.7, -0.4), Math.max(w, rest));
+    if (w <= 0.01) return;
+    HAND.set(0, 0, FRONT_HAND).applyMatrix4(wield.matrix);
+    reach(this.armL, this.foreL, HAND, POLE.set(-0.8, -0.8, -0.1), w);
   }
 
   dispose(): void {
