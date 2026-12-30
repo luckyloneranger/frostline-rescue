@@ -4,6 +4,7 @@
 import {
   RESOURCE_TYPES,
   type FailureReason,
+  type FinaleKind,
   type GameAction,
   type LevelData,
   type ResourceType,
@@ -13,7 +14,7 @@ import {
 import { pt } from '../content/product-strings';
 import type { LevelSummaryStats } from '../persist';
 import { START_BLIZZARD_TARGET } from '../sim';
-import { failureText, resourceLabel, t } from './strings';
+import { failureText, failureTitle, resourceLabel, t } from './strings';
 import { highlightText, summaryRows, summaryStats, type SummaryRow } from './summary';
 
 export type CapacityState = 'normal' | 'prominent' | 'full';
@@ -96,6 +97,8 @@ export type OverlayView =
       readonly rows: readonly SummaryRow[];
       /** Additive (star goals): the level's time goal in seconds; absent on levels without stars. */
       readonly parSec?: number;
+      /** Additive (finales): how the level ended, when not in the storm. */
+      readonly finale?: FinaleKind;
     }
   | { readonly kind: 'paused'; readonly title: string; readonly buttons: readonly ButtonView[] };
 
@@ -177,7 +180,25 @@ export function objectiveView(snap: SimSnapshot): ObjectiveView | null {
   };
 }
 
+/** Countdown to an ending other than the storm, then what is left of it. */
+function finaleForecast(snap: SimSnapshot): ForecastView | null {
+  const f = snap.finale;
+  if (!f) return null;
+  const count = snap.weather.countdownSec;
+  if (snap.weather.stage === 'forecast' && count !== null) {
+    const label = pt(f.waiting ? 'finale.sled.wait' : `finale.${f.kind}.in`);
+    return { mode: 'forecast', label, seconds: count, text: f.waiting ? label : `${label} ${formatClock(count)}` };
+  }
+  if (!f.active) return null;
+  const n = f.kind === 'sled' ? Math.max(0, Math.round((f.front ?? 0) - snap.player.position.y)) : f.total - f.done;
+  const seconds = f.secondsLeft ?? 0;
+  const text = pt(`finale.${f.kind}.left`, { n, time: formatClock(seconds) });
+  return { mode: 'blizzard', label: text, seconds, text };
+}
+
 export function forecastView(snap: SimSnapshot): ForecastView | null {
+  const ending = finaleForecast(snap);
+  if (ending) return ending;
   const w = snap.weather;
   if (w.stage === 'forecast' && w.countdownSec !== null) {
     const label = t('hud.forecast');
@@ -245,7 +266,8 @@ export function contextActionView(snap: SimSnapshot): ButtonView | null {
     return { id: 'place-heater', label: pt('heater.place'), enabled: true, action: { type: 'CONTEXT_ACTION', targetId: carried.id } };
   }
   if (snap.phase === 'playing' && snap.weather.stage === 'forecast') {
-    return { id: 'start-blizzard', label: t('hud.startBlizzard'), enabled: true, action: { type: 'CONTEXT_ACTION', targetId: START_BLIZZARD_TARGET } };
+    if (snap.finale?.waiting) return null;
+    return { id: 'start-blizzard', label: snap.finale ? pt(`finale.${snap.finale.kind}.start`) : t('hud.startBlizzard'), enabled: true, action: { type: 'CONTEXT_ACTION', targetId: START_BLIZZARD_TARGET } };
   }
   return null;
 }
@@ -276,7 +298,13 @@ function inTimeRow(snap: SimSnapshot): SummaryRow[] {
 
 /** A short message for things that happen to the player or the people out in the cold; null for everything else. */
 export function noticeFor(snap: SimSnapshot): string | null {
+  const kind = snap.finale?.kind;
   for (const e of snap.events) {
+    if (e.type === 'FinaleStarted') return pt(`finale.${e.kind}.begin`);
+    if (e.type === 'ForecastStarted' && kind) return pt(`finale.${kind}.warn`);
+    if (e.type === 'FireRaided') return pt('finale.wolves.raid');
+    if (e.type === 'WolfPackArrived') return pt('finale.wolves.more');
+    if (e.type === 'WolfCaught' && snap.finale?.active) return pt('finale.wolves.caught');
     if (e.type === 'PlayerCarriedHome') return pt(Object.keys(e.dropped).length > 0 ? 'cold.carriedHomeLoad' : 'cold.carriedHome');
     if (e.type === 'WolfBit') return pt('wolf.bit');
     if (e.type === 'WolfCaught') return pt('wolf.caught');
@@ -289,18 +317,20 @@ export function noticeFor(snap: SimSnapshot): string | null {
   return null;
 }
 
+const wonTitle = (snap: SimSnapshot): string => (snap.finale ? pt(`finale.${snap.finale.kind}.won`) : t('won.title'));
+
 export function overlayView(snap: SimSnapshot, history: HudHistory, level: LevelData | null): OverlayView | null {
   if (snap.phase === 'failed') {
     const reason: FailureReason = snap.failure?.reason ?? 'all-collapsed';
     const { cause, hint } = failureText(reason);
-    return { kind: 'failure', title: t('fail.title'), reason, cause, hint, buttons: retryRestartButtons(snap) };
+    return { kind: 'failure', title: failureTitle(reason), reason, cause, hint, buttons: retryRestartButtons(snap) };
   }
   if (snap.phase === 'won') {
     const fuelPct = snap.camp.maxFuel > 0 ? Math.round((Math.max(0, snap.camp.fuel) / snap.camp.maxFuel) * 100) : 0;
     const summary = summaryStats(snap, level, history.collapses);
     return {
       kind: 'won',
-      title: t('won.title'),
+      title: wonTitle(snap),
       stats: [
         { label: t('won.survivors'), value: String(countRescued(snap)) },
         { label: t('won.time'), value: formatClock(snap.timeSec) },
@@ -312,6 +342,7 @@ export function overlayView(snap: SimSnapshot, history: HudHistory, level: Level
       summary,
       rows: [...summaryRows(summary), ...inTimeRow(snap)],
       ...(level?.parSec ? { parSec: level.parSec } : {}),
+      ...(snap.finale ? { finale: snap.finale.kind } : {}),
     };
   }
   if (snap.phase !== 'paused' && snap.upgrades?.offer) {
@@ -340,7 +371,7 @@ export function announcementsFor(snap: SimSnapshot): string[] {
         out.push(`${t('hud.fuel')} 0%`);
         break;
       case 'ForecastStarted':
-        out.push(`${t('hud.forecast')} ${formatClock(e.blizzardInSec)}`);
+        out.push(`${snap.finale ? pt(`finale.${snap.finale.kind}.in`) : t('hud.forecast')} ${formatClock(e.blizzardInSec)}`);
         break;
       case 'BlizzardStarted':
         out.push(t('hud.blizzard'));
@@ -349,7 +380,7 @@ export function announcementsFor(snap: SimSnapshot): string[] {
         out.push(failureText(e.reason).cause);
         break;
       case 'LevelCompleted':
-        out.push(t('won.title'));
+        out.push(wonTitle(snap));
         break;
       // P1 access_i18n: announce the moments a sighted player sees on the canvas.
       case 'SurvivorFound':
@@ -406,7 +437,7 @@ export function announcementsFor(snap: SimSnapshot): string[] {
 
 export function sledView(snap: SimSnapshot): SledView | null {
   const sl = snap.sled;
-  if (!sl || !(snap.phase === 'playing' || snap.phase === 'blizzard')) return null;
+  if (!sl || snap.finale?.active || !(snap.phase === 'playing' || snap.phase === 'blizzard')) return null;
   if (sl.attached) return { state: 'attached', text: pt('sled.attached', { n: sl.capacityBonus }) };
   const p = snap.player.position;
   if (sl.available && Math.hypot(p.x - sl.position.x, p.y - sl.position.y) <= SLED_HINT_RADIUS) {

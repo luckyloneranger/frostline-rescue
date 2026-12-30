@@ -2,6 +2,7 @@
 // Each challenge reuses an existing level and applies a modifier through additive weather/seed
 // overrides on a COPY of the level, so registered levels and their hashes never change.
 import type { LevelData } from '../contracts';
+import { withStorm } from '../sim';
 import { getLevel } from '../content/levels';
 
 export type DailyModifierKind = 'severe-blizzard' | 'long-blizzard' | 'short-forecast' | 'whiteout' | 'speed-run' | 'fresh-start';
@@ -45,8 +46,10 @@ export function getDailyChallenge(id: string): DailyChallengeDef | null {
  * Returns null if the base level is not registered.
  */
 export function buildDailyLevel(challenge: DailyChallengeDef, seed: number): LevelData | null {
-  const base = getLevel(challenge.levelId);
-  if (!base) return null;
+  const authored = getLevel(challenge.levelId);
+  if (!authored) return null;
+  // Challenges change the storm, so they always end in one.
+  const base = withStorm(authored);
   const w = base.weather;
   let weather = w;
   switch (challenge.modifier.kind) {

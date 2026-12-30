@@ -7,6 +7,7 @@
 import type { EventPayload, SimSystem, SystemContext } from '../context';
 import { sledSpeedFactor, steerSled } from '../sled';
 import { survivorSignalReady } from '../exposure';
+import { plough, sledRunSpeed } from '../finale';
 import { warmRadii } from '../snapshot';
 import type { GameState, MutVec2 } from '../state';
 
@@ -133,9 +134,10 @@ export function integrateMovement(
 export const stepMovement: SimSystem = (state, ctx) => {
   if (state.player.collapsed) return;
   // P1 sled: while attached, travel follows a heading that turns at a limited rate.
-  const steered = steerSled(state, ctx.balance, ctx.dt);
+  const run = sledRunSpeed(state, ctx.level, ctx.balance);
+  const steered = steerSled(state, ctx.balance, ctx.dt, run === null ? undefined : ctx.balance.finale?.sledTurnRate);
   const next = steered
-    ? integrateMovement(state, ctx.level, ctx.balance, ctx.dt, steered, sledSpeedFactor(state, ctx.balance))
+    ? integrateMovement(state, ctx.level, ctx.balance, ctx.dt, steered, run === null ? sledSpeedFactor(state, ctx.balance) : run / movementSpeedAt(state, ctx.level, ctx.balance, state.player.pos))
     : integrateMovement(state, ctx.level, ctx.balance, ctx.dt);
   state.player.pos.x = next.x;
   state.player.pos.y = next.y;
@@ -187,6 +189,7 @@ export const stepSnowClearing: SimSystem = (state, ctx) => {
   const p = state.player;
   if (p.collapsed) return;
   const { level, balance } = ctx;
+  plough(state, ctx);
   const power = clearMilliPerStep(balance, p.shovelLevel, ctx.dt);
   const perLayer = Math.max(1, Math.round(balance.player.snowPointsPerLayer * MILLI));
   if (power <= 0) return;

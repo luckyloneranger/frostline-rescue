@@ -46,7 +46,8 @@ export const MAX_SNOW_DEPTH = 3;
 
 export type GamePhase = 'playing' | 'blizzard' | 'won' | 'failed' | 'paused';
 
-export type WeatherStage = 'calm' | 'forecast' | 'blizzard' | 'cleared';
+/** 'finale' is an ending other than the storm (see `LevelData.finale`); the game phase is still 'blizzard'. */
+export type WeatherStage = 'calm' | 'forecast' | 'blizzard' | 'finale' | 'cleared';
 
 export type SurvivorStatus =
   | 'hidden' // still under snow
@@ -61,7 +62,10 @@ export type SurvivorStatus =
 export type FailureReason =
   | 'furnace-out' // furnace without fuel for the grace period during a blizzard
   | 'all-collapsed' // every active character collapsed outside the inner zone
-  | 'objective-lost'; // level-specific protected objective destroyed or lost
+  | 'objective-lost' // level-specific protected objective destroyed or lost
+  | 'pack-won' // additive (wolf finale): the wolves put the fire out
+  | 'left-behind' // additive (rescue finale): the storm landed with people still outside
+  | 'swept'; // additive (sled finale): the avalanche caught the sled
 
 /** Additive (wolves): what a wolf is doing. `caught` is final. */
 export const WOLF_MODES = ['rest', 'stalk', 'crouch', 'leap', 'dizzy', 'home', 'caught'] as const;

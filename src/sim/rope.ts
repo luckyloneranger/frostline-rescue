@@ -48,7 +48,9 @@ function ripOut(state: GameState, ctx: SystemContext, poly: readonly number[]): 
     }
   }
   if (tiles.length > 0) ctx.emit({ type: 'SnowRoped', tiles });
-  for (let n = catchWolves(state, ctx, (x, y) => insidePolygon(poly, x, y)); n > 0; n--) earnUpgrade(state, level);
+  // During the pack attack a card for every wolf would keep stopping the fight.
+  const caught = catchWolves(state, ctx, (x, y) => insidePolygon(poly, x, y));
+  if (state.weather.stage !== 'finale') for (let n = caught; n > 0; n--) earnUpgrade(state, level);
   return tiles.length;
 }
 

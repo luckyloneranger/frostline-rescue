@@ -98,3 +98,10 @@ All additive and optional.
 - `src/content/rope-feel.ts` grades a rope loop as small, big (10 tiles) or huge (24). Sound and picture both read it; the rules of the game do not.
 - Survivor recovery is counted once, in `stepFollowers`, so it takes `rescue.recoverySec`. `stepWorkerNavigation` is gone.
 - `RunData.map?` stamps a saved run with the map it was made on (`src/persist/level-fit.ts`). A run from an older map is dropped at start-up with a notice.
+
+## Endings other than the storm (2026-12-30)
+
+- `LevelData.finale?` (`src/contracts/level-schema.ts`): `wolves`, `rescue` or `sled`. Absent means the level ends in the storm as before, with byte-identical state. Rules in `src/sim/finale.ts` and `src/sim/raid.ts`, tuning in `BalanceConfig.finale`, looks in `src/render3d/finale.ts`.
+- While one runs, `weather.stage` is `'finale'` and `phase` stays `'blizzard'`, so pausing, saving and the retry checkpoint work unchanged. The cold, the furnace and the gusts behave as in calm weather.
+- `SimSnapshot.finale?`, events `FinaleStarted`, `FinaleWon`, `WolfPackArrived`, `FireRaided`, and failure reasons `pack-won`, `left-behind`, `swept`.
+- `withStorm(level)` gives the same level with the plain storm. Daily challenges use it, because they change the storm itself.

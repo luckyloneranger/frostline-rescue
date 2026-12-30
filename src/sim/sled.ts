@@ -81,7 +81,8 @@ export function turnToward(heading: number, target: number, maxStep: number): nu
  */
 export function tryAttachSled(state: GameState, level: LevelData, balance: BalanceConfig): boolean {
   const p = state.player;
-  if (p.collapsed || !sledAvailable(state, level, balance)) return false;
+  // Nobody wants to pick up a sled by accident while fighting wolves or searching against the clock.
+  if (p.collapsed || state.weather.stage === 'finale' || !sledAvailable(state, level, balance)) return false;
   const def = level.sled as SledDef;
   if (Math.hypot(p.pos.x - def.x, p.pos.y - def.y) > SLED_ATTACH_REACH + EPS) return false;
   const fm = Math.hypot(p.facing.x, p.facing.y);
@@ -95,13 +96,13 @@ export function tryAttachSled(state: GameState, level: LevelData, balance: Balan
  * the direction the player actually travels this step (magnitude kept from the intent, capped at 1).
  * Returns null when no sled is attached or there is no intent, so normal movement applies.
  */
-export function steerSled(state: GameState, balance: BalanceConfig, dt: number): MutVec2 | null {
+export function steerSled(state: GameState, balance: BalanceConfig, dt: number, turnRate?: number): MutVec2 | null {
   const sled = state.player.sled;
   if (!sled?.attached || !balance.sled) return null;
   const { x, y } = state.player.intent;
   const mag = Math.hypot(x, y);
   if (mag <= EPS) return null;
-  const rate = Math.max(0, balance.sled.turnRateRadPerSec);
+  const rate = Math.max(0, turnRate ?? balance.sled.turnRateRadPerSec);
   const target = Math.atan2(y, x);
   sled.headingRad = turnToward(sled.headingRad, target, rate * dt);
   const m = Math.min(1, mag) * turnSpeedScale(wrapAngle(target - sled.headingRad));

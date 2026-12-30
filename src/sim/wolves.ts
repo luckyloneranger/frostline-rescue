@@ -8,16 +8,16 @@ import { requirementMet } from './snapshot';
 import type { GameState, WolfState } from './state';
 
 /** How near a leaping wolf must pass to bite (tiles). */
-const BITE_REACH = 0.6;
+export const BITE_REACH = 0.6;
 /** It crouches to leap from this far away (tiles). */
-const LEAP_FROM = 2.6;
+export const LEAP_FROM = 2.6;
 /** A wolf that cannot find its way home settles where it is after this long (seconds). */
 const GIVE_UP_SEC = 8;
 
 const awake = (state: GameState, level: LevelData, id: string): boolean =>
   (level.wolves?.find((d) => d.id === id)?.requires ?? []).every((r) => requirementMet(state, r));
 
-function set(w: WolfState, mode: WolfState['mode']): void {
+export function setMode(w: WolfState, mode: WolfState['mode']): void {
   w.mode = mode;
   w.ticks = 0;
 }
@@ -40,6 +40,7 @@ function move(state: GameState, ctx: SystemContext, w: WolfState, dx: number, dy
 export const stepWolves: SimSystem = (state, ctx) => {
   const t = ctx.balance.wolves;
   if (!state.wolves || !t) return;
+  if (state.weather.stage === 'finale' && ctx.level.finale?.kind === 'wolves') return; // see raid.ts
   const p = state.player;
   const prey = !p.collapsed && !inWarmth(state, ctx.level, ctx.balance, p.pos);
   for (const w of state.wolves) {
@@ -53,19 +54,19 @@ export const stepWolves: SimSystem = (state, ctx) => {
     switch (w.mode) {
       case 'rest':
         if (prey && sec >= t.restSec && d < t.sightRadius) {
-          set(w, 'stalk');
+          setMode(w, 'stalk');
           ctx.emit({ type: 'WolfStalks', wolfId: w.id });
         }
         break;
       case 'stalk':
-        if (!prey || d > t.sightRadius * 1.6) set(w, 'home');
-        else if (d <= LEAP_FROM) set(w, 'crouch');
-        else if (!move(state, ctx, w, dx / d, dy / d, t.stalkSpeed * ctx.dt) && sec > GIVE_UP_SEC) set(w, 'home');
+        if (!prey || d > t.sightRadius * 1.6) setMode(w, 'home');
+        else if (d <= LEAP_FROM) setMode(w, 'crouch');
+        else if (!move(state, ctx, w, dx / d, dy / d, t.stalkSpeed * ctx.dt) && sec > GIVE_UP_SEC) setMode(w, 'home');
         break;
       case 'crouch':
         // Watches the player until halfway, then the direction is fixed, so stepping aside works.
         if (sec <= t.crouchSec / 2) w.dir = { ...w.face };
-        if (sec >= t.crouchSec) set(w, 'leap');
+        if (sec >= t.crouchSec) setMode(w, 'leap');
         break;
       case 'leap': {
         const dir = w.dir ?? w.face;
@@ -74,17 +75,17 @@ export const stepWolves: SimSystem = (state, ctx) => {
         if (prey && Math.hypot(p.pos.x - w.x, p.pos.y - w.y) <= BITE_REACH) {
           p.condition = Math.max(0, p.condition - t.biteLoss);
           delete w.dir;
-          set(w, 'home');
+          setMode(w, 'home');
           ctx.emit({ type: 'WolfBit', wolfId: w.id });
         } else if (!moved || sec * t.leapSpeed >= t.leapTiles) {
           delete w.dir;
-          set(w, 'dizzy');
+          setMode(w, 'dizzy');
           ctx.emit({ type: 'WolfDizzy', wolfId: w.id });
         }
         break;
       }
       case 'dizzy':
-        if (sec >= t.dizzySec) set(w, prey ? 'stalk' : 'home');
+        if (sec >= t.dizzySec) setMode(w, prey ? 'stalk' : 'home');
         break;
       case 'home': {
         const def = ctx.level.wolves?.find((q) => q.id === w.id);
@@ -92,7 +93,7 @@ export const stepWolves: SimSystem = (state, ctx) => {
         const hy = (def?.y ?? w.y) - w.y;
         const far = Math.hypot(hx, hy);
         if (far < 0.3 || sec > GIVE_UP_SEC) {
-          set(w, 'rest');
+          setMode(w, 'rest');
           break;
         }
         w.face = { x: hx / far, y: hy / far };
@@ -108,7 +109,7 @@ export function catchWolves(state: GameState, ctx: SystemContext, inside: (x: nu
   let n = 0;
   for (const w of state.wolves ?? []) {
     if (w.mode === 'caught' || !awake(state, ctx.level, w.id) || !inside(w.x, w.y)) continue;
-    set(w, 'caught');
+    setMode(w, 'caught');
     delete w.dir;
     n += 1;
     ctx.emit({ type: 'WolfCaught', wolfId: w.id });

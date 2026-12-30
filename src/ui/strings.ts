@@ -121,6 +121,12 @@ export function failureText(reason: FailureReason): { cause: string; hint: strin
   return { cause: t(`fail.${reason}`), hint: t(`fail.${reason}.hint`) };
 }
 
+/** Heading of the failure screen; some endings have their own. */
+export function failureTitle(reason: FailureReason): string {
+  const key = `fail.${reason}.title`;
+  return englishText(key) === undefined ? t('fail.title') : t(key);
+}
+
 export function wordCount(text: string): number {
   return text.trim().split(/\s+/).filter((w) => w.length > 0).length;
 }

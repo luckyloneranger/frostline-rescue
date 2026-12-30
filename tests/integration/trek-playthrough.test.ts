@@ -43,7 +43,7 @@ describe('each level delivers its idea', () => {
   ] as const)('level %i: %s', (n, event) => {
     expect(play(byId(n)).seen.has(event)).toBe(true);
   });
-  it.each([5, 8, 9, 10, 11, 12, 13, 14])('level %i is lost by standing still in the storm', (n) => {
+  it.each([9, 10, 14])('level %i is lost by standing still in the storm', (n) => {
     expect(play(byId(n), { idleInStorm: true }).snap.failure?.reason).toBe('furnace-out');
   });
 });

@@ -40,7 +40,7 @@ function sheet(w: number, t: number, d: number, nx: number, nz: number, fn: (p: 
 }
 
 /** Wind-packed snow lying on a flat face: thick in the middle, rounded over the edges (`open` leaves one x side square). */
-function snowPad(w: number, t: number, d: number, seed: number, nx = 8, nz = 6, open: -1 | 0 | 1 = 0): THREE.BufferGeometry {
+export function snowPad(w: number, t: number, d: number, seed: number, nx = 8, nz = 6, open: -1 | 0 | 1 = 0): THREE.BufferGeometry {
   return sheet(w, t, d, nx, nz, (p, u, v) => {
     const edge = Math.max(0, Math.min(1, (open < 0 ? 1 - u : open > 0 ? u : Math.min(u, 1 - u)) * nx * 0.62, Math.min(v, 1 - v) * nz * 0.62));
     const n = wobble(p.x * 3.4 + seed, seed, p.z * 3.4);
@@ -54,7 +54,7 @@ function snowPad(w: number, t: number, d: number, seed: number, nx = 8, nz = 6, 
 }
 
 /** Low drift banked against something standing in the snow. Fades to nothing at its rim. */
-function drift(r: number, h: number, seed: number): THREE.BufferGeometry {
+export function drift(r: number, h: number, seed: number): THREE.BufferGeometry {
   return sculpt(new THREE.RingGeometry(0.001, 1, 18, 4).rotateX(-Math.PI / 2), (p) => {
     const d = Math.min(1, Math.hypot(p.x, p.z));
     const k = 0.78 + wobble(p.x * 1.6 + seed, seed, p.z * 1.6) * 0.44;

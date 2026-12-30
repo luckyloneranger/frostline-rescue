@@ -361,6 +361,7 @@ export function bootstrap(parent: HTMLElement): { shell: Shell } {
     levelName: (id) => t(getLevel(id)?.nameKey ?? id),
     level: getLevel,
     levelParSec: (id) => getLevel(id)?.parSec,
+    levelFinale: (id) => getLevel(id)?.finale?.kind,
     levelHasSled: (id) => getLevel(id)?.sled !== undefined,
     view: screens,
     launch,

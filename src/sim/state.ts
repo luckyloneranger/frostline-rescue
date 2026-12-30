@@ -158,6 +158,8 @@ export interface GameState {
   hazards?: HazardState;
   /** Additive (upgrade choice): created when the first building is finished. */
   upgrades?: { owned: UpgradeId[]; offer: UpgradeId[]; pending: number };
+  /** Additive (finales): created when an ending other than the storm starts. `packs` sent so far, `since` ticks after the last, `early` wolves roped before it. */
+  finale?: { ticks: number; packs: number; since: number; early: number };
   /** Additive (wolves): present only on levels that define them. */
   wolves?: WolfState[];
 }
@@ -172,6 +174,8 @@ export interface WolfState {
   ticks: number;
   /** Direction of the coming leap, fixed while crouching. */
   dir?: MutVec2;
+  /** Additive (wolf finale): the coming leap is at the fire, not at the player. */
+  raid?: true;
 }
 
 function wolvesOf(level: LevelData): Pick<GameState, 'wolves'> {

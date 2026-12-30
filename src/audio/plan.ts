@@ -47,6 +47,9 @@ export type SoundName =
   | 'ice-break'
   | 'avalanche-warning'
   | 'avalanche-fall'
+  | 'wolf-howl'
+  | 'flare'
+  | 'fire-hit'
   | 'fuel-add'
   | 'low-fuel'
   | 'furnace-out'
@@ -191,6 +194,22 @@ export const SOUNDS: Readonly<Record<SoundName, readonly Tone[]>> = {
     { freq: 120, slideTo: 60, dur: 0.9, type: 'noise', gain: 0.1, q: 0.5 },
     { freq: 70, dur: 0.6, type: 'sine', gain: 0.1 },
   ],
+  // Two voices, the second a little higher and later, like a pack answering.
+  'wolf-howl': [
+    { freq: 310, slideTo: 520, dur: 0.45, type: 'triangle', gain: 0.1 },
+    { freq: 520, slideTo: 390, dur: 0.9, type: 'triangle', gain: 0.1, delay: 0.42 },
+    { freq: 370, slideTo: 620, dur: 0.4, type: 'triangle', gain: 0.06, delay: 0.75 },
+    { freq: 620, slideTo: 440, dur: 0.9, type: 'triangle', gain: 0.06, delay: 1.12 },
+  ],
+  flare: [
+    { freq: 500, slideTo: 1500, dur: 0.7, type: 'sine', gain: 0.07 },
+    { freq: 1800, dur: 0.6, type: 'noise', gain: 0.05, q: 1.2 },
+    { freq: 300, dur: 0.25, type: 'noise', gain: 0.1, q: 0.6, delay: 0.7 },
+  ],
+  'fire-hit': [
+    { freq: 180, slideTo: 70, dur: 0.3, type: 'sine', gain: 0.13 },
+    { freq: 900, dur: 0.45, type: 'noise', gain: 0.09, q: 0.6, delay: 0.04 },
+  ],
   'fuel-add': [
     { freq: 220, dur: 0.25, type: 'noise', gain: 0.07, q: 0.6 },
     { freq: 110, slideTo: 165, dur: 0.2, type: 'sine', gain: 0.06 },
@@ -268,6 +287,8 @@ export const HAPTICS: Readonly<Partial<Record<SoundName, number | readonly numbe
   'low-fuel': 60,
   'furnace-out': [80, 60, 80],
   'blizzard-start': [120, 80, 120],
+  'avalanche-fall': [120, 80, 120],
+  'fire-hit': 80,
   collapse: 150,
   complete: [40, 50, 40, 50, 80],
   'build-complete': 30,
@@ -388,6 +409,20 @@ export function soundsForSnapshot(snap: SimSnapshot): SoundName[] {
       case 'WolfCaught':
         add('wolf-caught');
         break;
+      case 'FinaleStarted':
+        if (e.kind === 'wolves') add('wolf-howl');
+        else if (e.kind === 'rescue') add('flare');
+        else add('avalanche-fall');
+        break;
+      case 'WolfPackArrived':
+        add('wolf-howl');
+        break;
+      case 'FireRaided':
+        add('fire-hit');
+        break;
+      case 'FinaleWon':
+        add('blizzard-end');
+        break;
       case 'GustHit':
         add('gust');
         break;
@@ -423,6 +458,8 @@ export function windLevel(snap: SimSnapshot): number {
       return 0.25;
     case 'blizzard':
       return snap.weather.severity === 'severe' ? 1 : 0.75;
+    case 'finale':
+      return snap.finale?.kind === 'sled' ? 1 : 0.35 + finaleTension(snap) * 0.4;
     case 'cleared':
       return 0.1;
     default:
@@ -434,7 +471,17 @@ export function windLevel(snap: SimSnapshot): number {
 export function gustLevel(snap: SimSnapshot): number {
   if (snap.weather.stage === 'blizzard') return snap.weather.severity === 'severe' ? 1 : 0.6;
   if (snap.weather.stage === 'forecast') return 0.15;
+  if (snap.weather.stage === 'finale') return finaleTension(snap) * 0.6;
   return 0;
+}
+
+/** How close the ending is to being lost, 0..1: the storm landing, or the avalanche behind the sled. */
+function finaleTension(snap: SimSnapshot): number {
+  const f = snap.finale;
+  if (!f) return 0;
+  if (f.kind === 'rescue') return f.seconds ? 1 - (f.secondsLeft ?? 0) / f.seconds : 0;
+  if (f.kind === 'sled') return Math.min(1, Math.max(0, 1 - ((f.front ?? 99) - snap.player.position.y) / 12));
+  return 0.3;
 }
 
 /** Furnace loop loudness 0..1: silent when out of fuel or when the game is not running. */

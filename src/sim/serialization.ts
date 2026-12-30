@@ -86,6 +86,10 @@ function validateP2Fields(s: Record<string, unknown>): void {
       isRec(w) && typeof w.id === 'string' && isNum(w.x) && isNum(w.y) && vec(w.face) && isIdx(w.ticks) && WOLF_MODES.includes(w.mode as never) && (w.dir === undefined || vec(w.dir));
     if (!Array.isArray(s.wolves) || !s.wolves.every(ok)) bad('wolves');
   }
+  if (s.finale !== undefined) {
+    const f = s.finale;
+    if (!isRec(f) || ![f.ticks, f.packs, f.since, f.early].every(isIdx)) bad('finale');
+  }
   if (s.portableHeaters !== undefined) {
     if (!Array.isArray(s.portableHeaters)) bad('portableHeaters');
     for (const h of s.portableHeaters as unknown[]) {

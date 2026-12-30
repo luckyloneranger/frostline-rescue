@@ -338,7 +338,7 @@ export function createHud(root: HTMLElement, options: HudOptions = {}): Hud {
       if (o.parSec && o.summary.stars !== undefined) {
         const list = el('div', 'fr-stars', dialog);
         list.setAttribute('data-testid', 'hud-stars');
-        for (const s of starViews(o.summary.stars, options.starsBefore?.() ?? 0, o.parSec)) {
+        for (const s of starViews(o.summary.stars, options.starsBefore?.() ?? 0, o.parSec, o.finale)) {
           const row = el('div', 'fr-star', list);
           row.setAttribute('data-on', s.earned ? 'true' : s.before ? 'before' : 'false');
           row.setAttribute('data-testid', `hud-star-${s.id}`);

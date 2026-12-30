@@ -5,7 +5,7 @@ import type { WorkerRole } from '../contracts';
 import { ball, box, clamp01, cyl, ease, furRing, hash, Kit, loft, paint, ring, sculpt, wobble } from './kit';
 import { surfaceMaterial } from './surfaces';
 
-export type Pose = 'idle' | 'run' | 'dig' | 'help' | 'warm' | 'work' | 'stir' | 'cheer' | 'down';
+export type Pose = 'idle' | 'run' | 'dig' | 'help' | 'warm' | 'work' | 'stir' | 'cheer' | 'down' | 'ride' | 'sit';
 
 export interface Outfit {
   readonly coat: number;
@@ -403,6 +403,7 @@ export class Figure {
     let headX = 0;
     let headY = 0;
     let fall = 0;
+    let sit = 0;
     // Elbows (negative bends the hand up and forward) and knees.
     let eL = -0.3;
     let eR = -0.3;
@@ -487,6 +488,26 @@ export class Figure {
         aRz = 0.4;
         bodyY = Math.abs(Math.sin(this.phase * 1.7)) * 0.3;
         break;
+      case 'ride':
+        // Standing on the runners, knees soft, both hands on the reins.
+        kL = 0.55 + s * 0.08;
+        kR = 0.55 - s * 0.08;
+        eL = eR = -0.45;
+        aLx = aRx = -1.05 + s * 0.07;
+        aLz = 0.12;
+        aRz = -0.12;
+        lean = 0.2;
+        bodyY = Math.abs(s) * 0.03;
+        break;
+      case 'sit':
+        sit = 1.05;
+        kL = kR = 1.15;
+        eL = eR = -0.8;
+        aLx = -0.95 + s * 0.05;
+        aRx = -0.95 - s * 0.05;
+        bodyY = Math.abs(s) * 0.035;
+        roll = s * 0.05;
+        break;
       case 'down':
         fall = 1;
         aLz = -1.1;
@@ -519,8 +540,8 @@ export class Figure {
     set(this.foreL, eL, 0);
     set(this.foreR, eR, 0);
     // A bent knee swings the thigh forward a little.
-    set(this.legL, legs - kL * 0.4, 0);
-    set(this.legR, -legs - kR * 0.4, 0);
+    set(this.legL, legs - kL * 0.4 - sit, 0);
+    set(this.legR, -legs - kR * 0.4 - sit, 0);
     set(this.shinL, kL, 0);
     set(this.shinR, kR, 0);
     this.body.position.y = ease(this.body.position.y, bodyY * amp, 30, dt);

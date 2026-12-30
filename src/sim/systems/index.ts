@@ -3,6 +3,7 @@
 import type { SimSystem } from '../context';
 import { stepDepositsAndBuild, stepObjectives, stepWorkerJobs } from './base-flow';
 import { stepGusts } from '../gusts';
+import { stepFinale } from '../finale';
 import { stepRope } from '../rope';
 import { stepWolves } from '../wolves';
 import { stepCondition, stepFollowers, stepFurnace, stepWeather } from './survival';
@@ -22,5 +23,6 @@ export const SYSTEM_ORDER: readonly { readonly name: string; readonly run: SimSy
   { name: 'weather', run: stepWeather },
   { name: 'gusts', run: stepGusts },
   { name: 'condition', run: stepCondition },
+  { name: 'finale', run: stepFinale },
   { name: 'objectives', run: stepObjectives },
 ];

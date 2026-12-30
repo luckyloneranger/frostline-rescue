@@ -1,6 +1,7 @@
 // A scripted player that can play any level from its goals alone: it reads the snapshot and the level's
 // objectives, and decides what to fetch, whom to rescue and when to go back to a fire. Test aid only.
 import type { GameAction, LevelData, ResourceBag, ResourceType, SimSnapshot, Vec2 } from '../../src/contracts';
+import { Lasso, lostPerson } from './finale-moves';
 import { looseSupply, pickUpgrade } from './cold-sense';
 
 const WAITING = new Set(['hidden', 'stranded', 'warming', 'separated', 'collapsed']);
@@ -14,6 +15,7 @@ export class TrekBot {
   restEvery = 0;
   restFor = 0;
   private tick = 0;
+  private readonly lasso = new Lasso();
   private warming = false;
   private path: Vec2[] = [];
   private pathKey = '';
@@ -60,7 +62,7 @@ export class TrekBot {
       this.pathKey = key;
       this.path = this.route(snap, p, target) ?? [target];
     }
-    while (this.path.length > 1 && dist(this.path[0]!, p) < 0.3) this.path.shift();
+    while (this.path.length > 1 && dist(this.path[0]!, p) < (snap.finale?.front != null ? 0.8 : 0.3)) this.path.shift();
     const w = this.path[0]!;
     const d = dist(w, p);
     if (this.path.length === 1 && d < reach) return { type: 'STOP_MOVE' };
@@ -89,7 +91,8 @@ export class TrekBot {
     if (snap.phase === 'failed' || snap.phase === 'won') return [];
     if (snap.upgrades?.offer) return [{ type: 'CHOOSE_UPGRADE', upgrade: pickUpgrade(snap.upgrades.offer) }];
     this.tick += 1;
-    if (this.restEvery > 0 && this.tick % this.restEvery < this.restFor) return [{ type: 'STOP_MOVE' }];
+    // Nobody stands around that long once the ending is on.
+    if (this.restEvery > 0 && this.tick % this.restEvery < this.restFor * (snap.finale?.active ? 0.3 : 1)) return [{ type: 'STOP_MOVE' }];
     const p = snap.player.position;
     const ice = (snap.hazards?.ice ?? []).filter((i) => i.crossingsLeft < 2);
     this.avoidKey = ice.map((i) => i.id).join();
@@ -127,6 +130,8 @@ export class TrekBot {
     if (snap.cold?.losing && snap.player.condition < 10 + (way * loss) / 2.6) this.warming = true;
     else if (snap.player.condition >= 92) this.warming = false;
     if (this.warming) return [...out, this.goto(snap, fire, 0.4)];
+    if (snap.finale?.waiting) return [...out, this.goto(snap, fires[0]!)];
+    if (snap.finale?.active && snap.finale.kind === 'wolves') return [...out, this.goto(snap, this.lasso.next(snap, this.level) ?? fires[0]!)];
 
     const target = this.aim(snap);
     const home = { x: snap.camp.position.x, y: snap.camp.position.y + 0.8 };
@@ -148,6 +153,7 @@ export class TrekBot {
     if (this.sabotage && snap.weather.stage !== 'calm') return null;
     const loose = looseSupply(snap);
     if (loose && this.route(snap, pl.position, loose.position)) return loose.position;
+    if (snap.finale?.active) return lostPerson(snap)?.position ?? snap.finale.exit;
     if (snap.weather.stage === 'blizzard') return null;
     const goal = this.level.objectives.find((o) => o.type !== 'survive-blizzard' && !snap.objectives.some((s) => s.id === o.id && s.complete));
     if (!goal) return null;

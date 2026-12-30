@@ -1,6 +1,6 @@
 // Star goals (levels with `LevelData.parSec`): survive, bring everyone home before they freeze, and beat
 // the clock. Pure. Goals are kept as bits, because each one can be earned on a different run.
-import type { LevelData, SimSnapshot } from '../contracts';
+import type { FinaleKind, LevelData, SimSnapshot } from '../contracts';
 import { pt } from '../content/product-strings';
 
 export interface StarView {
@@ -20,9 +20,9 @@ export function starBits(snap: SimSnapshot, level: LevelData | null): number | u
   return 1 | (everyone ? 2 : 0) | (snap.timeSec <= level.parSec ? 4 : 0);
 }
 
-export function starViews(bits: number, before: number, parSec: number): StarView[] {
+export function starViews(bits: number, before: number, parSec: number, finale?: FinaleKind): StarView[] {
   const time = `${Math.floor(parSec / 60)}:${String(Math.floor(parSec % 60)).padStart(2, '0')}`;
-  return IDS.map((id, i) => ({ id, label: pt(`stars.${id}`, { time }), earned: (bits & (1 << i)) !== 0, before: (before & (1 << i)) !== 0 }));
+  return IDS.map((id, i) => ({ id, label: pt(id === 'survive' && finale ? `finale.${finale}.star` : `stars.${id}`, { time }), earned: (bits & (1 << i)) !== 0, before: (before & (1 << i)) !== 0 }));
 }
 
 /** "★★☆" for a card. */

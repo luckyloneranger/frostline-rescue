@@ -1,6 +1,7 @@
 // Scripted player for Level 2. Reads only SimSnapshot + LevelData and sends typed GameActions.
 // Test aid, not game code. Walkable tiles include bridge tiles once the bridge pad is built.
 import type { GameAction, LevelData, SimSnapshot, Vec2, WorkerRole } from '../../src/contracts';
+import { TrekBot } from './trek-bot';
 import { ColdSense, looseSupply, missingCoal, pickUpgrade } from './cold-sense';
 
 export type Step =
@@ -38,6 +39,7 @@ export const WIN_PLAN: Step[] = [
 export class Level2Bot {
   /** When true the player stops feeding the furnace (used to provoke a failure). */
   sabotage = false;
+  private ending: TrekBot | null = null;
   i = 0;
   private visited = 0;
   private waited = 0;
@@ -100,6 +102,7 @@ export class Level2Bot {
   act(snap: SimSnapshot): GameAction[] {
     if (snap.phase === 'failed' || snap.phase === 'won') return [];
     if (snap.upgrades?.offer) return [{ type: 'CHOOSE_UPGRADE', upgrade: pickUpgrade(snap.upgrades.offer) }];
+    if (snap.finale?.active && !this.sabotage) return (this.ending ??= new TrekBot(this.level)).act(snap);
     if (this.cold.needsFire(snap)) return [this.goto(snap, { x: this.level.camp.x, y: this.level.camp.y + 0.8 }, 0.4)[0]];
     const loose = this.sabotage && snap.phase === 'blizzard' ? undefined : looseSupply(snap);
     if (loose) return [this.goto(snap, loose.position, 0.3)[0]];

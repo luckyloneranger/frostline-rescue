@@ -37,7 +37,7 @@ const CLUES = new Set(['signpost', 'smoke', 'footprints', 'structure-edge', 'cam
 const EVENT_TYPES = new Set([
   'SnowDepthReduced', 'SnowRoped', 'TileRevealed', 'ResourceCollected', 'InventoryFull', 'ResourcesDeposited', 'SurvivorFound',
   'SurvivorWarmingStarted', 'SurvivorRescued', 'SurvivorSeparated', 'SurvivorCollapsed', 'SurvivorRecovered',
-  'PlayerCollapsed', 'PlayerChilled', 'PlayerCarriedHome', 'SurvivorFroze', 'CoalDugUp', 'UpgradeOffered', 'UpgradeChosen', 'WolfStalks', 'WolfBit', 'WolfDizzy', 'WolfCaught', 'GustHit', 'BuildStarted', 'BuildingCompleted', 'ShovelUpgraded', 'WorkerAssigned', 'FuelAdded', 'FuelLow',
+  'PlayerCollapsed', 'PlayerChilled', 'PlayerCarriedHome', 'SurvivorFroze', 'CoalDugUp', 'UpgradeOffered', 'UpgradeChosen', 'WolfStalks', 'WolfBit', 'WolfDizzy', 'WolfCaught', 'GustHit', 'FinaleStarted', 'FinaleWon', 'WolfPackArrived', 'FireRaided', 'BuildStarted', 'BuildingCompleted', 'ShovelUpgraded', 'WorkerAssigned', 'FuelAdded', 'FuelLow',
   'FurnaceOut', 'ForecastStarted', 'BlizzardStarted', 'BlizzardEnded', 'SnowDrifted', 'CheckpointCreated',
   'CheckpointRestored', 'LevelRestarted', 'ObjectiveCompleted', 'TutorialPromptShown', 'TutorialPromptCompleted',
   'LevelFailed', 'LevelCompleted', 'Paused', 'Resumed', 'ActionRejected', 'SledAttached', 'PortableHeaterPicked',
@@ -114,6 +114,33 @@ function validateWolves(level: LevelData, fail: (code: LevelIssueCode, message: 
     const t = tileOf(w);
     if (!reachable.has(`${t.x},${t.y}`)) fail('unreachable', `wolf ${w.id} is out of reach`);
     for (const r of w.requires) if (!known.has(r)) fail('schema', `wolf ${w.id} requires unknown ${r}`);
+  }
+}
+
+/** Finales start on ground the player can always reach, even with all the thin ice gone. */
+function validateFinale(level: LevelData, fail: (code: LevelIssueCode, message: string) => void): void {
+  const f = level.finale;
+  if (!f) return;
+  if (!DEFAULT_BALANCE.finale) return void fail('schema', 'finale needs BalanceConfig.finale');
+  const rows = level.collision.map((r) => r.split(''));
+  for (const d of level.fragileIce ?? []) if (rows[Math.floor(d.y)]) rows[Math.floor(d.y)]![Math.floor(d.x)] = '~';
+  const reach = reachableTiles({ ...level, collision: rows.map((r) => r.join('')) }, level.playerSpawn);
+  const need = (name: string, p: P): void => {
+    if (!reach.has(`${Math.floor(p.x)},${Math.floor(p.y)}`)) fail('unreachable', `finale ${name} (${p.x}, ${p.y}) is out of reach`);
+  };
+  if (f.kind === 'wolves') {
+    if (!level.rope) fail('schema', 'the wolf finale needs a rope');
+    if (f.packs.length === 0 || f.from.length === 0 || f.packs.some((n) => !Number.isInteger(n) || n < 1 || n > 6)) fail('schema', 'the wolf finale needs packs of 1 to 6 and a place to come from');
+    f.from.forEach((p) => need('wolves', p));
+  } else {
+    if (!(f.seconds >= 10 && f.seconds <= 180)) fail('invalid-weather', `finale seconds ${f.seconds} outside 10-180`);
+    if (f.kind === 'rescue' && f.people.length === 0) fail('schema', 'the rescue finale needs people');
+    f.people.forEach((p) => need('person', p));
+    if (f.kind === 'sled') {
+      if (!level.sled) fail('schema', 'the sled finale needs a sled');
+      if (f.exit.y > level.camp.y - 8) fail('schema', 'the gate must be well above the camp');
+      need('gate', f.exit);
+    }
   }
 }
 
@@ -261,6 +288,7 @@ export function validateLevel(level: LevelData, options: ValidateOptions = {}): 
   // stay clear of everything the level places, and the warning must leave time to walk out.
   validateHazards(level, fail, inBounds);
   validateWolves(level, fail, reach);
+  validateFinale(level, fail);
 
   // Dependencies: pads, objectives, survivor signals, weather and completion references.
   const padIds = new Set(level.pads.map((p) => p.id));

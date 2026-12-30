@@ -2,6 +2,7 @@
 // typed GameActions, like the input adapter. Hazard-aware: it never crosses ice with one crossing
 // left (or broken ice), and it stops outside an avalanche zone during the warning. A test aid only.
 import type { GameAction, LevelData, SimSnapshot, Vec2 } from '../../src/contracts';
+import { TrekBot } from './trek-bot';
 import { ColdSense, looseSupply, missingCoal, pickUpgrade } from './cold-sense';
 
 export type Step =
@@ -44,6 +45,7 @@ export class Level4Autoplay {
   sabotage = false;
   /** Ticks spent waiting out an avalanche warning (for tests). */
   avalancheWaitTicks = 0;
+  private ending: TrekBot | null = null;
   private i = 0;
   private stepTicks = 0;
   private path: Vec2[] = [];
@@ -130,6 +132,7 @@ export class Level4Autoplay {
   act(snap: SimSnapshot): GameAction[] {
     if (snap.phase === 'failed' || snap.phase === 'won') return [];
     if (snap.upgrades?.offer) return [{ type: 'CHOOSE_UPGRADE', upgrade: pickUpgrade(snap.upgrades.offer) }];
+    if (snap.finale?.active && !this.sabotage) return (this.ending ??= new TrekBot(this.level)).act(snap);
     if (this.cold.needsFire(snap)) return [this.goto(snap, { x: this.level.camp.x, y: this.level.camp.y + 0.8 }, 0.4)[0]];
     const loose = this.sabotage && snap.phase === 'blizzard' ? undefined : looseSupply(snap);
     if (loose) return [this.goto(snap, loose.position, 0.3)[0]];

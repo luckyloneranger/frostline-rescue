@@ -8,7 +8,7 @@
 //   W K S F wood, coal, scrap, food that the level needs      w k s f the same as optional caches
 //   P survivor   V wolf den   i fragile ice   ! signpost   ^ smoke   " footprints
 //   O shelter   T workshop   U workshop 2   Q kitchen   Y signal tower   B bridge
-import { LEVEL_SCHEMA_VERSION, type AvalancheZoneDef, type BuildPadDef, type BuildingType, type LevelData, type LevelEntityDef, type ObjectiveDef, type ResourceBag, type ResourceType, type TutorialTriggerDef, type Vec2 } from '../contracts';
+import { LEVEL_SCHEMA_VERSION, type AvalancheZoneDef, type BuildPadDef, type BuildingType, type FinaleDef, type LevelData, type LevelEntityDef, type ObjectiveDef, type ResourceBag, type ResourceType, type TutorialTriggerDef, type Vec2 } from '../contracts';
 
 export type Goal =
   | 'furnace1' | 'furnace2' | 'furnace3' | 'shelter' | 'workshop1' | 'workshop2' | 'kitchen' | 'tower' | 'bridge' | 'cook'
@@ -34,6 +34,8 @@ export interface Sketch {
   readonly avalanches?: readonly (readonly [x: number, y: number, width: number, height: number])[];
   readonly drift: readonly (readonly [x: number, y: number])[];
   readonly storm: { readonly forecastSec: number; readonly blizzardSec: number; readonly severity: 'mild' | 'severe'; readonly whiteout?: boolean };
+  /** How the level ends instead of the storm. */
+  readonly finale?: FinaleDef;
   readonly exposure: number;
   readonly parSec: number;
   readonly biome?: string;
@@ -167,6 +169,7 @@ export function sketchLevel(s: Sketch): LevelData {
     ...(dens.length > 0 ? { wolves: dens.map((p, i) => ({ id: `wolf-${i + 1}`, ...p, requires: [goalId(s.wolves![i]!)] })) } : {}),
     gusts: true,
     parSec: s.parSec,
+    ...(s.finale ? { finale: s.finale } : {}),
     ...(sled ? { sled: { id: 'sled', ...sled, requires: [goalId(s.sledAfter ?? 'furnace1')] } } : {}),
     ...(heaters.length > 0 ? { heaters } : {}),
     ...(portable.length > 0 ? { portableHeaters: portable } : {}),
