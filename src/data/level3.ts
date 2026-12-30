@@ -104,6 +104,7 @@ const BASE: LevelData = {
   ],
   playerSpawn: { x: 7.5, y: 25.5 },
   camp: { x: 7.5, y: 23.5 },
+  rope: { x: 7.5, y: 21.5 },
   entities: [
     // Clues: camp, the pass north, footprints toward the station, station structure edge, smoke.
     { kind: 'clue', id: 'clue-campfire', x: 7.5, y: 23.5, clue: 'campfire' },

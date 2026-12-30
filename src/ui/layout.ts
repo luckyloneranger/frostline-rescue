@@ -50,20 +50,22 @@ export interface HudLayout {
   readonly playerSafe: Rect;
 }
 
-export function computeLayout(opts: { forecastVisible: boolean; objectiveHasProgress: boolean; fuelHint?: boolean }): HudLayout {
+export function computeLayout(opts: { forecastVisible: boolean; objectiveHasProgress: boolean; fuelHint?: boolean; counterRows?: number }): HudLayout {
   // Usability fix: the low-fuel refuel hint wraps to a second line, so the counters panel grows and pause moves down.
   const hint = opts.fuelHint === true;
+  // Many different supplies wrap onto more rows; the panel and the pause button make room for them.
+  const extra = Math.max(0, (opts.counterRows ?? 1) - 1) * 26;
   const objectiveW = opts.forecastVisible ? 130 : 170;
   const objectiveH = opts.objectiveHasProgress ? 56 : 40;
   return {
     objective: { x: 12, y: 24, w: objectiveW, h: objectiveH },
     forecast: { x: 150, y: 24, w: 90, h: 32 },
-    counters: { x: 250, y: 24, w: 128, h: hint ? 76 : 56 },
+    counters: { x: 250, y: 24, w: 128, h: (hint ? 76 : 56) + extra },
     // Visual spec gives capacity 95..295 and action 286..378, which overlap by 9 px; narrowed
     // both (still centred, tap target >= 44) so regions never collide.
     capacity: { x: 100, y: 788, w: 190, h: 24 },
     contextAction: { x: 294, y: 728, w: 84, h: 84 },
-    pause: { x: 334, y: hint ? 108 : 88, w: 44, h: 44 },
+    pause: { x: 334, y: (hint ? 108 : 88) + extra, w: 44, h: 44 },
     condition: { x: 145, y: 752, w: 100, h: 28 },
     sled: { x: 100, y: 704, w: 190, h: 44 },
     heater: { x: 100, y: 652, w: 190, h: 44 },

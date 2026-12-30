@@ -14,6 +14,7 @@ import { buildHazardsSnapshot } from './hazards';
 import { portableHeaterAvailable, portableHeaterConfig, portableHeaterEntry, portableHeaterLifetimeSec } from './portable-heater';
 import { sledAvailable, sledCapacityBonus, sledConfig, sledPosition } from './sled';
 import type { GameState } from './state';
+import { workerWork } from './worker-jobs';
 
 export function bagTotal(bag: ResourceBag): number {
   let t = 0;
@@ -179,6 +180,7 @@ export function buildSnapshot(
         : s.status === 'resting'
           ? Math.min(1, (s.timerTicks * tickSec) / balance.rescue.recoverySec)
           : 0,
+      ...(s.status === 'worker' ? { work: workerWork(state, level, balance, s) } : {}),
     })),
     resources: state.resources.map((r) => ({ id: r.id, position: { ...r.pos }, resource: r.resource, remaining: r.remaining, revealed: r.revealed })),
     clues: level.entities.flatMap((e) => (e.kind === 'clue' ? [{ id: e.id, position: { x: e.x, y: e.y }, clue: e.clue }] : [])),
@@ -206,7 +208,7 @@ export function buildSnapshot(
     events: events.map((e) => ({ ...e })),
   };
   // Additive Level 3 fields are attached only when the level uses them, so other snapshots are unchanged.
-  const extra: { heaters?: SimSnapshot['heaters']; visibilityFactor?: number; sled?: SimSnapshot['sled']; portableHeaters?: SimSnapshot['portableHeaters']; hazards?: SimSnapshot['hazards'] } = {};
+  const extra: { heaters?: SimSnapshot['heaters']; visibilityFactor?: number; sled?: SimSnapshot['sled']; rope?: SimSnapshot['rope']; portableHeaters?: SimSnapshot['portableHeaters']; hazards?: SimSnapshot['hazards'] } = {};
   if (level.heaters && level.heaters.length > 0) {
     const lvl1 = balance.furnace.levels[1];
     extra.heaters = level.heaters.map((h) => ({
@@ -232,6 +234,7 @@ export function buildSnapshot(
       capacityBonus: Math.max(0, Math.floor(sled.tuning.capacityBonus)),
     };
   }
+  if (level.rope) extra.rope = { post: { ...level.rope }, trail: [...(state.player.rope?.trail ?? [])] };
   // P2 portable heaters (FR-16): only for levels that author them.
   const ph = portableHeaterConfig(level, balance);
   if (ph) {

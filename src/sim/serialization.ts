@@ -70,6 +70,10 @@ function validateP2Fields(s: Record<string, unknown>): void {
   const bad = (what: string): never => {
     throw new Error(`Corrupt state: ${what}`);
   };
+  const rope = isRec(s.player) ? s.player.rope : undefined;
+  if (rope !== undefined) {
+    if (!isRec(rope) || !Array.isArray(rope.trail) || rope.trail.length % 2 !== 0 || rope.trail.length > 1000 || !rope.trail.every(isNum)) bad('rope');
+  }
   if (s.portableHeaters !== undefined) {
     if (!Array.isArray(s.portableHeaters)) bad('portableHeaters');
     for (const h of s.portableHeaters as unknown[]) {

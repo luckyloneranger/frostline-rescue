@@ -78,6 +78,17 @@ export const PRODUCT_STRINGS_EN: Readonly<Record<string, string>> = {
   'workers.role.cook': 'Cook',
   'workers.role.builder': 'Builder',
   'workers.role.gatherer': 'Gatherer',
+  'workers.idle.noJob': 'Needs a job',
+  'workers.idle.noFurnace': 'No furnace yet',
+  'workers.idle.noCoal': 'No coal',
+  'workers.idle.furnaceFull': 'Furnace full',
+  'workers.idle.noKitchen': 'No kitchen yet',
+  'workers.idle.noFood': 'No food',
+  'workers.idle.needsSupplies': 'Needs supplies',
+  'workers.idle.siteTooFar': 'Site too far away',
+  'workers.idle.nothingToBuild': 'Nothing to build',
+  'workers.idle.nothingNearby': 'Nothing nearby',
+  'workers.meal': '+1 meal',
 };
 
 let registered = false;

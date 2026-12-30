@@ -18,6 +18,9 @@ export const STRINGS_EN: Readonly<Record<string, string>> = {
   'obj.survive': 'Survive the blizzard',
 
   'tut.move': 'Drag to dig through the snow',
+  'tut.moveRope': 'Drag to dig, circle back to camp',
+  'tut.rope': 'Circle the snow to rip it all out',
+  'world.helpShout': 'HELP!!!',
   'tut.collect': 'Walk over supplies to grab them',
   'tut.deposit': 'Bring supplies to the fire',
   'tut.build': 'Stand on the plan to build',

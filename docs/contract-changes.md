@@ -76,3 +76,16 @@ Schema fields added in stage A (items 21-34 above), all optional: `LevelData.por
 
 35. HUD layout (no schema change): the sled chip at y 704, heater chip at y 652 and hazard chip at y 596 are stacked and stay inside 390x844 in English and Spanish. Trigger: P1 gap "sled HUD clipped" (`tests/e2e/hud-fit.spec.ts`).
 
+
+## Rope loop and 3D levels
+
+All additive and optional. `SAVE_SCHEMA_VERSION` and `STATE_SCHEMA_VERSION` stay 1. Levels without `rope` keep their state, checkpoints and hashes (`tests/unit/rope3d/rope.test.ts`).
+
+36. `LevelData.rope?: { x, y }` (`src/contracts/level-schema.ts`): the post the player's rope is tied to. Levels 1 to 4 set it.
+37. Event `SnowRoped { tiles }` (`src/contracts/events.ts`) and `SimSnapshot.rope?` with the post and the flat x, y trail (`src/contracts/snapshots.ts`).
+38. Optional `player.rope` state (`src/sim/state.ts`), checked on load. Logic in `src/sim/rope.ts`, run between snow clearing and reveals: crossing the trail, or bringing it back to camp, clears every open snow tile inside the loop. The rope holds 120 points; retracing a path clears nothing.
+39. Level 1 gains three optional survivors (`survivor-tomas`, `survivor-sanna`, `survivor-okko`). The mandatory path and its resource budget are unchanged.
+40. `src/render3d/` draws every level in 3D from the same snapshots and events as the 2D scene. The camera is turned by 0.3 rad, so `screenToWorld` turns MOVE input by the same angle before it reaches the sim. If WebGL is unavailable, or with `?view=2d`, the 2D scene opens instead. The 2D scene does not draw the rope.
+41. HUD: `computeLayout` takes an optional `counterRows`, so the supplies panel grows when many supplies are held. Supply letters are covered by their icons. The whiteout veil sits behind the HUD panels and leaves the middle of the screen clearer.
+42. `src/render3d/motion.ts` keeps the last two sim steps for blending, so the view must receive every step through `ingestStep`. It also picks the quality level from frame times, and returns to full quality when the screen itself is capped (for example by a phone's battery saver).
+43. Workers: `SurvivorSnapshot.work` (only for status `worker`) says what the worker faces and carries, whether they are at their spot, and why they are idle (`WorkerIdleReason`). `src/sim/worker-jobs.ts` works it out. The stoker walks between a coal pile and the furnace, the cook stands at the kitchen pot, and the gatherer carries goods home. Job rates are unchanged. New behaviour: a builder walks to an unlocked, affordable pad within 6 tiles of camp and starts it without the player, spending the stored supplies.

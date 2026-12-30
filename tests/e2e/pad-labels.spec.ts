@@ -18,6 +18,7 @@ const frames = (page: Page, n: number) =>
 
 for (const id of ['level-1', 'level-2', 'level-3', 'level-4']) {
   test(`${id} pad labels stay inside the 390x844 viewport`, async ({ page }) => {
+    test.setTimeout(90_000); // 240 frames of 3D take about 30 s with software rendering
     await page.setViewportSize({ width: 390, height: 844 });
     const errors = trackErrors(page);
     await page.goto(`/?level=${id}`);

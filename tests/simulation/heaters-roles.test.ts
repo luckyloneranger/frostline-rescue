@@ -164,6 +164,59 @@ describe('worker roles change sim state (FR-08)', () => {
     expect(events.some((e) => e.type === 'ResourcesDeposited')).toBe(true);
   });
 
+  it('builder: starts an affordable pad alone once they reach it, and waits when supplies are short', () => {
+    const away = { x: 0.5, y: 3.5 };
+    const rich = fixtureWorker('builder', (s) => {
+      s.camp.storage = { wood: 4, coal: 2 };
+      s.player.pos = { ...away };
+    });
+    expect(stepN(rich, 100).some((e) => e.type === 'BuildStarted')).toBe(true);
+    const poor = fixtureWorker('builder', (s) => {
+      s.camp.storage = { wood: 1 };
+      s.player.pos = { ...away };
+    });
+    expect(stepN(poor, 100).some((e) => e.type === 'BuildStarted')).toBe(false);
+    expect(poor.snapshot().survivors[0]!.work?.idle).toBe('needsSupplies');
+    const nobody = fixtureWorker(null, (s) => {
+      s.camp.storage = { wood: 4, coal: 2 };
+      s.player.pos = { ...away };
+    });
+    expect(stepN(nobody, 100).some((e) => e.type === 'BuildStarted')).toBe(false);
+  });
+
+  it('stoker: carries each coal from the pile to the furnace, and says why when idle', () => {
+    const sim = fixtureWorker('stoker', (s) => {
+      s.camp.buildings.furnace = 1;
+      s.camp.fuel = 1;
+      s.camp.storage = { coal: 2 };
+      s.player.pos = { x: 0.5, y: 3.5 };
+    });
+    let carried = 0;
+    let walked = 0;
+    let last = sim.snapshot().survivors[0]!.position;
+    let fuel = 0;
+    for (let i = 0; i < 80; i++) {
+      const snap = sim.step();
+      const w = snap.survivors[0]!;
+      if (w.work?.carrying === 'coal') carried += 1;
+      walked += Math.hypot(w.position.x - last.x, w.position.y - last.y);
+      last = w.position;
+      fuel += snap.events.filter((e) => e.type === 'FuelAdded').length;
+    }
+    expect(fuel).toBe(2);
+    expect(carried).toBeGreaterThan(20);
+    expect(walked).toBeGreaterThan(2);
+    expect(sim.snapshot().survivors[0]!.work?.idle).toBe('noCoal');
+  });
+
+  it('explains why every other role is idle', () => {
+    const why = (role: string | null) => fixtureWorker(role).snapshot().survivors[0]!.work?.idle;
+    expect(why(null)).toBe('noJob');
+    expect(why('stoker')).toBe('noFurnace');
+    expect(why('cook')).toBe('noKitchen');
+    expect(why('gatherer')).toBe('nothingNearby');
+  });
+
   it('assignment is deterministic and replays to the same hash', () => {
     const run = () => {
       const sim = fixtureWorker(null, (s) => {

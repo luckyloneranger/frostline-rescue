@@ -1,15 +1,16 @@
 // OWNER: sim-base-flow
 // Camp base logic: deposits, the three fixed build pads (furnace, shelter, workshop),
 // furnace feeding, worker navigation and the Stoker job. Deterministic; fixed-step only.
-import { RESOURCE_TYPES, SIM_TICK_MS, type BuildingType, type LevelData, type ResourceBag } from '../../contracts';
+import { RESOURCE_TYPES, SIM_TICK_MS, type BuildingType, type ResourceBag } from '../../contracts';
 import type { SimSystem, SystemContext } from '../context';
-import { bagTotal, campRadius, canAfford, requirementMet } from '../snapshot';
+import { bagTotal, campRadius, canAfford } from '../snapshot';
 import type { GameState, SurvivorState } from '../state';
+import { builderAt, gathererTicks, gatherTarget, padUnlocked, stokerTicks, workerStand } from '../worker-jobs';
 
 /** Distance within which the player counts as standing on a build pad. */
 export const PAD_RADIUS = 1;
-/** Worker walking speed inside camp, tiles per second. */
-export const WORKER_SPEED = 2;
+/** Fastest a worker walks, tiles per second. */
+export const WORKER_SPEED = 3;
 
 export const secToTicks = (sec: number): number => Math.max(0, Math.round((sec * 1000) / SIM_TICK_MS));
 const dist = (a: { x: number; y: number }, b: { x: number; y: number }): number => Math.hypot(a.x - b.x, a.y - b.y);
@@ -42,13 +43,7 @@ function workers(state: GameState): SurvivorState[] {
   return state.survivors.filter((s) => s.status === 'worker');
 }
 
-/** Slot offsets around camp so workers do not stack. Deterministic by index. */
-function workerPost(level: LevelData, index: number): { x: number; y: number } {
-  const angle = (index * Math.PI * 2) / 6 + Math.PI / 4;
-  return { x: level.camp.x + Math.cos(angle) * 0.9, y: level.camp.y + Math.sin(angle) * 0.9 };
-}
-
-/** Step 6 (second half): resting survivors recover into workers; workers walk to their camp post. */
+/** Step 6 (second half): resting survivors recover into workers. Workers move in stepWorkerJobs. */
 export const stepWorkerNavigation: SimSystem = (state, ctx) => {
   const recoverTicks = secToTicks(ctx.balance.rescue.recoverySec);
   const inner = campRadius(state, ctx.balance);
@@ -63,19 +58,6 @@ export const stepWorkerNavigation: SimSystem = (state, ctx) => {
       ctx.emit({ type: 'SurvivorRecovered', survivorId: s.id });
     }
   }
-  const step = WORKER_SPEED * ctx.dt;
-  workers(state).forEach((s, i) => {
-    const post = workerPost(ctx.level, i);
-    if (s.role === 'gatherer' && gatherTarget(state, ctx) !== null) return; // walks its own trip (stepGathererJobs)
-    const d = dist(s.pos, post);
-    if (d <= step) {
-      s.pos.x = post.x;
-      s.pos.y = post.y;
-    } else {
-      s.pos.x += ((post.x - s.pos.x) / d) * step;
-      s.pos.y += ((post.y - s.pos.y) / d) * step;
-    }
-  });
 };
 
 /** One coal from storage into the furnace when it is low and the player is at camp (no button needed). */
@@ -188,15 +170,17 @@ export const stepDepositsAndBuild: SimSystem = (state, ctx) => {
       continue;
     }
 
-    const unlocked = def.requires.every((id) => requirementMet(state, id)) && state.camp.buildings[def.building] === def.level - 1;
-    const ready = unlocked && canAfford(state.camp.storage, def.cost);
+    const ready = padUnlocked(state, def) && canAfford(state.camp.storage, def.cost);
     const present = dist(state.player.pos, { x: def.x, y: def.y }) <= PAD_RADIUS && !state.player.collapsed;
-    if (!ready || !(present || explicitBuild.has(def.id))) {
+    // A builder at the site starts it alone, at the normal pace.
+    const byBuilder = ready && !present && !explicitBuild.has(def.id) && builderAt(state, level, def);
+    const needed = byBuilder ? baseConfirm : confirmNeeded;
+    if (!ready || !(present || byBuilder || explicitBuild.has(def.id))) {
       ps.confirmTicks = 0;
       continue;
     }
-    ps.confirmTicks = explicitBuild.has(def.id) ? confirmNeeded : ps.confirmTicks + 1;
-    if (ps.confirmTicks >= confirmNeeded) {
+    ps.confirmTicks = explicitBuild.has(def.id) ? needed : ps.confirmTicks + 1;
+    if (ps.confirmTicks >= needed) {
       for (const r of RESOURCE_TYPES) {
         const c = def.cost[r] ?? 0;
         if (c > 0) state.camp.storage[r] = (state.camp.storage[r] ?? 0) - c;
@@ -227,59 +211,43 @@ function stepCookJobs(state: GameState, ctx: SystemContext): void {
   }
 }
 
-/** Gatherer reach: revealed nodes within this distance of camp. */
-export const GATHER_RADIUS = 6;
-
-/** Nearest revealed node with stock within GATHER_RADIUS of camp; ties keep authored order. */
-function gatherTarget(state: GameState, ctx: SystemContext): GameState['resources'][number] | null {
-  let best: GameState['resources'][number] | null = null;
-  let bestD = Number.POSITIVE_INFINITY;
-  for (const r of state.resources) {
-    if (!r.revealed || r.remaining <= 0) continue;
-    const d = dist(r.pos, ctx.level.camp);
-    if (d <= GATHER_RADIUS && d < bestD) {
-      best = r;
-      bestD = d;
-    }
-  }
-  return best;
-}
-
-/**
- * Gatherer (FR-08, spec 5.10): walks out to the nearest revealed node near camp and back over
- * gathererTripSec, then moves 1 unit into camp storage. The walk is the visible world action.
- */
+/** Gatherer (FR-08, spec 5.10): one unit from the nearest revealed node per walk out and back. */
 function stepGathererJobs(state: GameState, ctx: SystemContext): void {
-  const tripTicks = Math.max(2, secToTicks(ctx.balance.workers.gathererTripSec));
-  const half = tripTicks / 2;
-  workers(state).forEach((s, i) => {
-    if (s.role !== 'gatherer') return;
-    const node = gatherTarget(state, ctx);
+  const tripTicks = gathererTicks(ctx.balance);
+  for (const s of workers(state)) {
+    if (s.role !== 'gatherer') continue;
+    const node = gatherTarget(state, ctx.level);
     if (!node) {
       s.timerTicks = 0;
-      return;
+      continue;
     }
-    const post = workerPost(ctx.level, i);
     s.timerTicks += 1;
-    const tt = s.timerTicks;
-    const f = tt <= half ? tt / half : Math.max(0, (tripTicks - tt) / half);
-    s.pos.x = post.x + (node.pos.x - post.x) * f;
-    s.pos.y = post.y + (node.pos.y - post.y) * f;
-    if (tt >= tripTicks) {
+    if (s.timerTicks >= tripTicks) {
       s.timerTicks = 0;
       node.remaining -= 1;
       state.camp.storage[node.resource] = (state.camp.storage[node.resource] ?? 0) + 1;
       ctx.emit({ type: 'ResourcesDeposited', resources: { [node.resource]: 1 } });
     }
-  });
+  }
+}
+
+/** Every worker walks toward the place where their job happens now (see worker-jobs.ts). */
+function moveWorkers(state: GameState, ctx: SystemContext): void {
+  const step = WORKER_SPEED * ctx.dt;
+  for (const s of workers(state)) {
+    const to = workerStand(state, ctx.level, ctx.balance, s);
+    const d = dist(s.pos, to);
+    const k = d <= step ? 1 : step / d;
+    s.pos.x += (to.x - s.pos.x) * k;
+    s.pos.y += (to.y - s.pos.y) * k;
+  }
 }
 
 /** Step 8: worker jobs. Stoker moves coal from storage into the furnace; cook and gatherer as above. */
 export const stepWorkerJobs: SimSystem = (state, ctx) => {
   stepCookJobs(state, ctx);
   stepGathererJobs(state, ctx);
-  const rate = ctx.balance.workers.stokerCoalPerSec;
-  const ticksPerCoal = rate > 0 ? Math.max(1, Math.round(1 / (rate * ctx.dt))) : Number.POSITIVE_INFINITY;
+  const ticksPerCoal = stokerTicks(ctx.balance);
   for (const s of workers(state)) {
     if (s.role !== 'stoker') continue;
     const canWork = state.camp.buildings.furnace > 0 && (state.camp.storage.coal ?? 0) >= 1 && state.camp.fuel + 1 <= maxFuel(state, ctx);
@@ -296,4 +264,5 @@ export const stepWorkerJobs: SimSystem = (state, ctx) => {
       ctx.emit({ type: 'FuelAdded', amount: 1 });
     }
   }
+  moveWorkers(state, ctx);
 };

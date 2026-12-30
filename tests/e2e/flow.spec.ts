@@ -3,6 +3,7 @@
 // keyboard, touch and pointer navigation. Won and failing states come from the deterministic sim
 // (tests/e2e/helpers/runs.ts) and are injected through the `__frostline` hook.
 import { expect, test } from '@playwright/test';
+import { getLevel } from '../../src/content/levels';
 import { VIEWPORTS, inject, setTabHidden, snap, stateHash, trackErrors, waitForLevel } from './helpers/page';
 import { LEVEL_IDS, failingState, level1WorkerAtCamp, scriptedRun } from './helpers/runs';
 
@@ -84,7 +85,9 @@ for (const levelId of LEVEL_IDS) {
     expect(after.phase).not.toBe('failed');
     expect(after.tick).toBeGreaterThanOrEqual(retry.tick);
     expect(after.tick).toBeLessThan(retry.tick + 200);
-    expect(after.survivors.every((s) => s.status === 'worker')).toBe(true);
+    // Optional survivors may still be out in the snow; everyone the level requires is back at work.
+    const required = getLevel(levelId)!.entities.flatMap((e) => (e.kind === 'survivor' && e.mandatory ? [e.id] : []));
+    expect(after.survivors.filter((s) => required.includes(s.id)).map((s) => s.status)).toEqual(required.map(() => 'worker'));
     expect(errors).toEqual([]);
   });
 }

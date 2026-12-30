@@ -51,8 +51,8 @@ const CSS = `
 .fr-bar-fill{height:100%;background:${PALETTE.success};width:0}
 .fr-forecast{display:flex;align-items:center;justify-content:center;font-size:calc(12px*var(--fr-ts,1));font-weight:800;border-radius:16px;padding:0 8px;text-align:center}
 .fr-forecast[data-mode=blizzard]{background:${PALETTE.cold};color:#0E1B26}
-.fr-counters{display:flex;flex-wrap:wrap;gap:4px 8px;align-content:flex-start}
-.fr-chip{display:inline-flex;align-items:center;gap:4px;font-size:calc(20px*var(--fr-ts,1));font-weight:800}
+.fr-counters{display:flex;flex-wrap:wrap;gap:4px 6px;align-content:flex-start}
+.fr-chip{display:inline-flex;align-items:center;gap:3px;font-size:calc(17px*var(--fr-ts,1));font-weight:800}
 .fr-glyph{display:inline-flex;width:18px;height:18px;border-radius:5px;align-items:center;justify-content:center;font-size:calc(11px*var(--fr-ts,1));font-weight:800;color:#fff}
 .fr-fuel{font-size:calc(12px*var(--fr-ts,1));font-weight:700;width:100%;line-height:1.2}
 .fr-fuel[data-warning=low],.fr-fuel[data-warning=very-low]{color:${PALETTE.warm}}
@@ -96,7 +96,7 @@ const CSS = `
 .fr-sled[data-state=nearby]{box-shadow:0 0 10px ${PALETTE.warm}}
 .fr-highlight{font-size:calc(14px*var(--fr-ts,1));font-weight:800;color:${PALETTE.success}}
 .fr-prompt{position:absolute;left:50%;transform:translateX(-50%);top:18%;max-width:80%;text-align:center;background:${PALETTE.panel};border-radius:14px;padding:8px 14px;font-size:calc(15px*var(--fr-ts,1));font-weight:800}
-.fr-whiteout{position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle at 50% 50%,rgba(255,255,255,.15) 0,rgba(240,246,252,.85) 55%,rgba(240,246,252,.95) 100%);opacity:0;transition:opacity .6s}
+.fr-whiteout{position:absolute;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(circle at 50% 50%,rgba(255,255,255,0) 0,rgba(240,246,252,.12) 28%,rgba(240,246,252,.68) 62%,rgba(240,246,252,.9) 100%);opacity:0;transition:opacity .6s}
 .fr-high-contrast .fr-panel,.fr-high-contrast .fr-dialog{background:#000;border:2px solid #fff}
 .fr-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 @keyframes fr-pulse{from{transform:scale(1)}to{transform:scale(1.04)}}
@@ -125,7 +125,8 @@ export function createHud(root: HTMLElement, options: HudOptions = {}): Hud {
     return e;
   };
 
-  if (!root.style.position) root.style.position = 'relative';
+  // Keep a stylesheet position (#game is fixed to the screen); only a static root needs one.
+  if (!root.style.position && (typeof getComputedStyle !== 'function' || getComputedStyle(root).position === 'static')) root.style.position = 'relative';
   const hud = doc.createElement('div');
   hud.className = 'fr-hud';
   hud.setAttribute('data-testid', 'hud');
@@ -228,7 +229,16 @@ export function createHud(root: HTMLElement, options: HudOptions = {}): Hud {
       chip.setAttribute('data-resource', c.resource);
       chip.setAttribute('aria-label', `${c.label} ${c.amount}`);
       const g = el('span', 'fr-glyph', chip);
+      // The picture covers the letter, which stays as the fallback if the image cannot load.
       g.style.setProperty('background', RESOURCE_COLORS[c.resource]);
+      if (typeof Image === 'function') {
+        const img = new Image();
+        img.onload = () => {
+          g.style.setProperty('background', `#e6f0fa url(assets/icons/${c.resource}.svg) center/90% no-repeat`);
+          g.style.setProperty('color', 'transparent');
+        };
+        img.src = `assets/icons/${c.resource}.svg`;
+      }
       // P1 i18n: the letter follows the UI language (a11y.glyph.*); the chip label names it in full.
       const glyphKey = `a11y.glyph.${c.resource}`;
       const glyph = t(glyphKey);
@@ -305,6 +315,7 @@ export function createHud(root: HTMLElement, options: HudOptions = {}): Hud {
       forecastVisible: m.forecast !== null,
       objectiveHasProgress: m.objective?.progressText != null,
       fuelHint: m.fuel !== null && m.fuel.warning !== 'ok',
+      counterRows: m.counters.reduce((w, c) => w + 27 + 10 * String(c.amount).length, -6) > 108 ? 2 : 1,
     });
 
     objective.hidden = m.objective === null;
