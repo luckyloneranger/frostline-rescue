@@ -37,7 +37,7 @@ const CLUES = new Set(['signpost', 'smoke', 'footprints', 'structure-edge', 'cam
 const EVENT_TYPES = new Set([
   'SnowDepthReduced', 'SnowRoped', 'TileRevealed', 'ResourceCollected', 'InventoryFull', 'ResourcesDeposited', 'SurvivorFound',
   'SurvivorWarmingStarted', 'SurvivorRescued', 'SurvivorSeparated', 'SurvivorCollapsed', 'SurvivorRecovered',
-  'PlayerCollapsed', 'BuildStarted', 'BuildingCompleted', 'ShovelUpgraded', 'WorkerAssigned', 'FuelAdded', 'FuelLow',
+  'PlayerCollapsed', 'PlayerChilled', 'PlayerCarriedHome', 'SurvivorFroze', 'CoalDugUp', 'UpgradeOffered', 'UpgradeChosen', 'BuildStarted', 'BuildingCompleted', 'ShovelUpgraded', 'WorkerAssigned', 'FuelAdded', 'FuelLow',
   'FurnaceOut', 'ForecastStarted', 'BlizzardStarted', 'BlizzardEnded', 'SnowDrifted', 'CheckpointCreated',
   'CheckpointRestored', 'LevelRestarted', 'ObjectiveCompleted', 'TutorialPromptShown', 'TutorialPromptCompleted',
   'LevelFailed', 'LevelCompleted', 'Paused', 'Resumed', 'ActionRejected', 'SledAttached', 'PortableHeaterPicked',

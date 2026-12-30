@@ -8,6 +8,7 @@ import type {
   ResourceBag,
   ResourceType,
   SurvivorStatus,
+  UpgradeId,
   Vec2,
   WeatherStage,
   WorkerRole,
@@ -50,6 +51,10 @@ export interface SurvivorSnapshot {
   readonly role: WorkerRole | null;
   /** 0..1 progress for warming / resting, else 0. */
   readonly progress: number;
+  /** Additive (levels with `exposure`): set while they wait for rescue. `left` is 1 (warm) to 0 (frozen). */
+  readonly freeze?: { readonly left: number; readonly frozen: boolean };
+  /** Additive (levels with `exposure`): they froze before anyone reached them. */
+  readonly reachedTooLate?: true;
   /** Additive: only for status 'worker'. */
   readonly work?: WorkerWork;
 }
@@ -209,6 +214,10 @@ export interface SimSnapshot {
   readonly portableHeaters?: readonly PortableHeaterSnapshot[];
   /** P2 additive (FR-17): hazards; omitted for levels without them. */
   readonly hazards?: HazardsSnapshot;
+  /** Additive (levels with `exposure`): whether the player is losing warmth now, and in danger. */
+  readonly cold?: { readonly losing: boolean; readonly danger: boolean };
+  /** Additive (levels with `upgrades`): what is owned, and the choice waiting for the player (null when none). */
+  readonly upgrades?: { readonly owned: readonly UpgradeId[]; readonly offer: readonly UpgradeId[] | null };
 }
 
 /** Serialized checkpoint. `data` is the canonical serializer output; `hash` its FNV-1a hex. */

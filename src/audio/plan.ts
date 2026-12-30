@@ -315,6 +315,18 @@ export function soundsForSnapshot(snap: SimSnapshot): SoundName[] {
       case 'ObjectiveCompleted':
         add('objective');
         break;
+      case 'PlayerChilled':
+        add('low-fuel');
+        break;
+      case 'SurvivorFroze':
+        add('survivor-lost');
+        break;
+      case 'UpgradeChosen':
+        add('upgrade');
+        break;
+      case 'CoalDugUp':
+        add('objective');
+        break;
       case 'PlayerCollapsed':
         add('collapse');
         break;

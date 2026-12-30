@@ -10,7 +10,7 @@ import { t } from './strings';
 export type CampCondition = 'blazing' | 'steady' | 'low' | 'embers';
 
 export interface SummaryRow {
-  readonly id: 'rescued' | 'time' | 'caches' | 'camp';
+  readonly id: 'rescued' | 'time' | 'caches' | 'camp' | 'inTime';
   readonly label: string;
   readonly value: string;
 }

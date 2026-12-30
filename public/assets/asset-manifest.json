@@ -482,6 +482,24 @@
       "sha256": "cb81b8bea9c4dbd713661373a169ef210c0120d6636e75484429f358b25515c7"
     },
     {
+      "key": "icon-coat",
+      "file": "assets/icons/coat.svg",
+      "kind": "hud-icon",
+      "width": 24,
+      "height": 24,
+      "bytes": 566,
+      "sha256": "8fff5ecb0430396dbde99b257d7aedad559e44bf2cd289d78c555cac4eec75bf"
+    },
+    {
+      "key": "icon-boots",
+      "file": "assets/icons/boots.svg",
+      "kind": "hud-icon",
+      "width": 24,
+      "height": 24,
+      "bytes": 609,
+      "sha256": "66b46b19120b13e4eae3f736fe0f6a0f87d59e9c9fbaf6fa86f74b5e22208cc5"
+    },
+    {
       "key": "icon-warmth",
       "file": "assets/icons/warmth.svg",
       "kind": "hud-icon",

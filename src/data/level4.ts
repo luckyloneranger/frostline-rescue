@@ -114,8 +114,8 @@ export const LEVEL_4: LevelData = {
     { kind: 'resource', id: 'scrap-north', x: 6.5, y: 1.5, resource: 'scrap', amount: 4, mandatory: true },
     { kind: 'resource', id: 'coal-north-cache', x: 8.5, y: 3.5, resource: 'coal', amount: 6, mandatory: true },
     { kind: 'resource', id: 'coal-north-east', x: 12.5, y: 1.5, resource: 'coal', amount: 6, mandatory: true },
-    { kind: 'survivor', id: 'survivor-nils', x: 3.5, y: 3.5, condition: 40, mandatory: true },
-    { kind: 'survivor', id: 'survivor-oskar', x: 12.5, y: 3.5, condition: 35, mandatory: true },
+    { kind: 'survivor', id: 'survivor-nils', x: 3.5, y: 3.5, condition: 75, mandatory: true },
+    { kind: 'survivor', id: 'survivor-oskar', x: 12.5, y: 3.5, condition: 80, mandatory: true },
 
     // Optional caches.
     { kind: 'resource', id: 'food-cache-spit', x: 1.5, y: 1.5, resource: 'food', amount: 2, mandatory: false },
@@ -161,6 +161,9 @@ export const LEVEL_4: LevelData = {
   ],
   cameraBounds: { x: 0, y: 0, width: 16, height: 26 },
   rngSeed: 20270104,
+  // Constant cold outside the warm zones, and an upgrade choice after each building.
+  exposure: 1.25,
+  upgrades: true,
   portableHeaters: [{ id: 'heater-coast', x: 10.5, y: 21.5, requires: ['pad-furnace-2'], fuel: 4 }],
   fragileIce: [
     { id: 'ice-w-north', x: 4, y: 8 },

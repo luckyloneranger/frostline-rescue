@@ -14,6 +14,11 @@ const CSS = `
 .fr3d-pad img{width:22px;height:22px;display:block}
 .fr3d-pad span{display:inline-flex;align-items:center;gap:3px}
 .fr3d-help{color:#ff3b30;font-size:21px;font-style:italic;-webkit-text-stroke:5px #fff;paint-order:stroke fill;letter-spacing:.5px}
+.fr3d-help{flex-direction:column;gap:4px}
+.fr3d-help[data-state=ice]{color:#1d7fe0}
+.fr3d-meter{width:52px;height:9px;border-radius:5px;background:#1D3142;border:2px solid #fff;overflow:hidden}
+.fr3d-meter i{display:block;height:100%;background:#ff7a2e}
+.fr3d-meter[data-low] i{background:#3fa9ff}
 .fr3d-warn{color:#fff;background:#d92c20;border:3px solid #fff;border-radius:12px;font-size:22px;padding:4px 11px;box-shadow:0 3px 0 rgba(29,49,66,.4)}
 .fr3d-role{color:#fff;font-size:11px;background:rgba(29,49,66,.72);border-radius:8px;padding:3px 6px}
 .fr3d-role[data-state=idle]{background:#ffd23f;color:#1D3142}
@@ -59,7 +64,7 @@ export class Labels {
   }
 
   /** Place a label with its bottom centre at screen point (x, y). `cost` adds resource icons. */
-  put(id: string, kind: LabelKind, text: string, x: number, y: number, opts: { state?: string; cost?: ResourceBag; have?: ResourceBag; scale?: number; opacity?: number } = {}): void {
+  put(id: string, kind: LabelKind, text: string, x: number, y: number, opts: { state?: string; cost?: ResourceBag; have?: ResourceBag; scale?: number; opacity?: number; meter?: number } = {}): void {
     let l = this.items.get(id);
     if (!l) {
       const el = document.createElement('div');
@@ -80,13 +85,23 @@ export class Labels {
       const need = opts.cost?.[r] ?? 0;
       return opts.have ? `${Math.min(need, Math.floor(opts.have[r] ?? 0))}/${need}` : `${need}`;
     };
-    const key = `${text}|${opts.state ?? ''}|${parts.map((r) => r + count(r)).join()}`;
+    const meter = opts.meter === undefined ? null : Math.round(opts.meter * 20) * 5;
+    const key = `${text}|${opts.state ?? ''}|${meter ?? ''}|${parts.map((r) => r + count(r)).join()}`;
     if (key !== l.key) {
       l.key = key;
       l.el.replaceChildren();
       if (opts.state) l.el.dataset.state = opts.state;
       else delete l.el.dataset.state;
       if (text) l.el.append(text);
+      if (meter !== null) {
+        const m = document.createElement('div');
+        m.className = 'fr3d-meter';
+        if (meter <= 35) m.dataset.low = '';
+        const fill = document.createElement('i');
+        fill.style.width = `${meter}%`;
+        m.append(fill);
+        l.el.append(m);
+      }
       for (const r of parts) {
         const s = document.createElement('span');
         const img = document.createElement('img');

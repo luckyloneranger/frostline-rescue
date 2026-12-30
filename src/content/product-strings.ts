@@ -89,6 +89,31 @@ export const PRODUCT_STRINGS_EN: Readonly<Record<string, string>> = {
   'workers.idle.nothingToBuild': 'Nothing to build',
   'workers.idle.nothingNearby': 'Nothing nearby',
   'workers.meal': '+1 meal',
+
+  // Constant cold, freezing survivors and the upgrade choice.
+  'cold.lead': 'Out here you lose warmth. Return to the fire to warm up.',
+  'cold.danger': 'Get to the fire!',
+  'cold.carriedHome': 'You blacked out. The crew carried you home.',
+  'cold.carriedHomeLoad': 'The crew carried you home. Your supplies are where you fell.',
+  'cold.froze': 'Someone froze! They need longer to warm up.',
+  'cold.coalDug': 'Coal ran short. The crew dug some up by the camp.',
+  'world.frozen': 'FROZEN',
+  'summary.inTime': 'Reached before freezing',
+  'upgrade.title': 'Choose one upgrade',
+  'upgrade.coat': 'Warm coat',
+  'upgrade.coat.note': 'Lose warmth 35% slower',
+  'upgrade.pack': 'Big backpack',
+  'upgrade.pack.note': 'Carry 4 more',
+  'upgrade.boots': 'Snow boots',
+  'upgrade.boots.note': 'Walk faster through snow',
+  'upgrade.shovel': 'Sharp shovel',
+  'upgrade.shovel.note': 'Dig 50% faster',
+  'upgrade.hands': 'Hot flask',
+  'upgrade.hands.note': 'Warm people up twice as fast',
+  'upgrade.embers': 'Banked fire',
+  'upgrade.embers.note': 'Furnace burns 35% less coal',
+  'upgrade.crew': 'Quick crew',
+  'upgrade.crew.note': 'Workers do their jobs 50% faster',
 };
 
 let registered = false;

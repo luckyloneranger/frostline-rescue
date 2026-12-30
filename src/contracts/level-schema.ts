@@ -168,6 +168,13 @@ export interface LevelData {
   readonly fragileIce?: readonly FragileIceDef[];
   /** P2 additive (FR-17): avalanche zones. Absent means none. */
   readonly avalancheZones?: readonly AvalancheZoneDef[];
+  /**
+   * Additive (body heat, freezing survivors): how harsh the cold is outside the warm zones at any time,
+   * as a multiple of `BalanceConfig.exposure`. Absent means cold only bites during the blizzard.
+   */
+  readonly exposure?: number;
+  /** Additive (upgrade choice): finishing a building offers three upgrades. Absent means none. */
+  readonly upgrades?: boolean;
   /** P2 additive (biomes): presentation biome id from `src/content/biomes.ts`. Render-only; absent means the default tundra. */
   readonly biome?: string;
 }
@@ -233,6 +240,27 @@ export interface BalanceConfig {
   readonly portableHeater?: PortableHeaterBalance;
   /** P2 additive (FR-17): hazard tuning. Required only by levels that define `fragileIce` or `avalancheZones`. */
   readonly hazards?: HazardBalance;
+  /** Additive: required only by levels that define `exposure`. */
+  readonly exposure?: ExposureBalance;
+}
+
+/** Additive: the constant cold, used by levels that define `exposure`. */
+export interface ExposureBalance {
+  /** Warmth the player loses per second away from every warm zone. */
+  readonly playerLossPerSec: number;
+  /** In a storm the harsher of the two losses applies, times this, so a blizzard always bites harder. */
+  readonly stormFactor: number;
+  /** Multiplies every warmth loss of the player (1 = none; the coat upgrade lowers it). */
+  readonly playerLossFactor: number;
+  /** Warmth a buried or stranded survivor loses per second once they call for help. */
+  readonly strandedLossPerSec: number;
+  /** Warming up a survivor who has frozen takes this many times longer. */
+  readonly frozenHoldFactor: number;
+  /** Seconds the player lies in the snow before the crew brings them home, and their warmth on waking. */
+  readonly blackoutSec: number;
+  readonly wakeCondition: number;
+  /** Below this warmth the player is in danger. */
+  readonly chilledBelow: number;
 }
 
 /** P2 additive (FR-17): environmental hazard tuning. */

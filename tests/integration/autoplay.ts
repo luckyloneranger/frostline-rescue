@@ -1,6 +1,7 @@
 // Scripted "player" used by integration tests. It reads only SimSnapshot + LevelData and sends typed
 // GameActions, exactly like the input adapter. It is a test aid, not game code.
 import type { GameAction, LevelData, SimSnapshot, Vec2 } from '../../src/contracts';
+import { ColdSense, looseSupply, pickUpgrade } from './cold-sense';
 
 type Step =
   | { kind: 'trip'; ids: string[] }
@@ -32,6 +33,7 @@ export class Autoplay {
   private visited = 0;
   private waited = 0;
   private path: Vec2[] = [];
+  private readonly cold = new ColdSense();
   private goalKey = '';
   constructor(private readonly level: LevelData, private readonly plan: Step[] = WIN_PLAN) {}
 
@@ -93,6 +95,10 @@ export class Autoplay {
 
   act(snap: SimSnapshot): GameAction[] {
     if (snap.phase === 'failed' || snap.phase === 'won') return [];
+    if (snap.upgrades?.offer) return [{ type: 'CHOOSE_UPGRADE', upgrade: pickUpgrade(snap.upgrades.offer) }];
+    if (this.cold.needsFire(snap)) return [this.goto(snap, { x: this.level.camp.x, y: this.level.camp.y + 0.8 }, 0.4)[0]];
+    const loose = looseSupply(snap);
+    if (loose) return [this.goto(snap, loose.position, 0.3)[0]];
     const camp = this.level.camp;
     const inner = snap.camp.innerRadius;
     const step = this.plan[this.i];

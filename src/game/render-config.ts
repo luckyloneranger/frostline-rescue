@@ -100,6 +100,8 @@ export const HUD_ICONS = {
   survivor: 'assets/icons/survivor.svg',
   worker: 'assets/icons/worker.svg',
   warmth: 'assets/icons/warmth.svg',
+  coat: 'assets/icons/coat.svg',
+  boots: 'assets/icons/boots.svg',
   fuel: 'assets/icons/fuel.svg',
   blizzard: 'assets/icons/blizzard.svg',
   forecast: 'assets/icons/forecast.svg',

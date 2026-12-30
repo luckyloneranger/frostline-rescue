@@ -91,6 +91,10 @@
       { kind: "resource", id: "food-crate", x: 9.5, y: 4.5, resource: "food", amount: 4, mandatory: false },
       // Optional caches (completion screen "optional caches found").
       { kind: "resource", id: "food-cache-optional", x: 1.5, y: 2.5, resource: "food", amount: 2, mandatory: false },
+      // Optional survivors: people calling from the snow from the first second (none block progress).
+      { kind: "survivor", id: "survivor-tomas", x: 3.5, y: 14.5, condition: 60, mandatory: false },
+      { kind: "survivor", id: "survivor-sanna", x: 10.5, y: 11.5, condition: 60, mandatory: false },
+      { kind: "survivor", id: "survivor-okko", x: 3.5, y: 6.5, condition: 60, mandatory: false },
       { kind: "resource", id: "coal-cache-optional", x: 1.5, y: 6.5, resource: "coal", amount: 2, mandatory: false },
       { kind: "resource", id: "scrap-cache-optional", x: 12.5, y: 3.5, resource: "scrap", amount: 1, mandatory: false }
     ],
@@ -125,16 +129,38 @@
       ]
     },
     tutorials: [
-      { id: "tut-move", textKey: "tut.move", completeOn: "SnowDepthReduced", anchor: { x: 7.5, y: 18.5 } },
+      { id: "tut-move", textKey: "tut.moveRope", completeOn: "SnowDepthReduced", anchor: { x: 7.5, y: 18.5 } },
       { id: "tut-collect", textKey: "tut.collect", showOn: "TileRevealed", completeOn: "ResourceCollected" },
       { id: "tut-deposit", textKey: "tut.deposit", showOn: "ResourceCollected", completeOn: "ResourcesDeposited", anchor: { x: 7.5, y: 19.5 } },
       { id: "tut-build", textKey: "tut.build", showOn: "ResourcesDeposited", completeOn: "BuildStarted", anchor: { x: 7.5, y: 19.5 } },
       { id: "tut-rescue", textKey: "tut.rescue", showOn: "SurvivorFound", completeOn: "SurvivorRescued", anchor: { x: 7.5, y: 7.5 } },
+      { id: "tut-rope", textKey: "tut.rope", showOn: "BuildingCompleted", completeOn: "SurvivorFound" },
       { id: "tut-stoker", textKey: "tut.stoker", showOn: "SurvivorRecovered", completeOn: "WorkerAssigned" }
     ],
+    // Rope loop: the player trails a rope from this post; circling snow rips it out.
+    rope: { x: 7.5, y: 17.5 },
     cameraBounds: { x: 0, y: 0, width: 14, height: 24 },
-    rngSeed: 20261229
+    rngSeed: 20261229,
+    // Constant cold outside the warm zones, and an upgrade choice after each building.
+    exposure: 1,
+    upgrades: true
   };
+
+  // tests/integration/cold-sense.ts
+  var TASTE = ["boots", "coat", "shovel", "pack", "embers", "hands", "crew"];
+  var pickUpgrade = (offer) => TASTE.find((u) => offer.includes(u)) ?? offer[0];
+  var ColdSense = class {
+    warming = false;
+    needsFire(snap) {
+      if (!snap.cold || snap.player.collapsed) return false;
+      const { position: p, condition } = snap.player;
+      const d = Math.hypot(p.x - snap.camp.position.x, p.y - snap.camp.position.y);
+      if (snap.cold.losing && condition < 12 + d * 1.6) this.warming = true;
+      else if (condition >= 90) this.warming = false;
+      return this.warming;
+    }
+  };
+  var looseSupply = (snap) => snap.weather.stage === "blizzard" || snap.player.carried >= snap.player.capacity ? void 0 : snap.resources.find((r) => r.remaining > 0 && /^(drop|dug)-/.test(r.id));
 
   // tests/integration/autoplay.ts
   var WIN_PLAN = [
@@ -161,6 +187,7 @@
     visited = 0;
     waited = 0;
     path = [];
+    cold = new ColdSense();
     goalKey = "";
     get done() {
       return this.i >= this.plan.length;
@@ -215,6 +242,10 @@
     }
     act(snap) {
       if (snap.phase === "failed" || snap.phase === "won") return [];
+      if (snap.upgrades?.offer) return [{ type: "CHOOSE_UPGRADE", upgrade: pickUpgrade(snap.upgrades.offer) }];
+      if (this.cold.needsFire(snap)) return [this.goto(snap, { x: this.level.camp.x, y: this.level.camp.y + 0.8 }, 0.4)[0]];
+      const loose = looseSupply(snap);
+      if (loose) return [this.goto(snap, loose.position, 0.3)[0]];
       const camp = this.level.camp;
       const inner = snap.camp.innerRadius;
       const step = this.plan[this.i];

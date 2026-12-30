@@ -8,6 +8,7 @@ import {
   type LevelData,
   type ResourceType,
   type SimSnapshot,
+  type UpgradeId,
 } from '../contracts';
 import { pt } from '../content/product-strings';
 import type { LevelSummaryStats } from '../persist';
@@ -17,7 +18,7 @@ import { highlightText, summaryRows, summaryStats, type SummaryRow } from './sum
 
 export type CapacityState = 'normal' | 'prominent' | 'full';
 export type FuelWarning = 'ok' | 'low' | 'very-low' | 'critical' | 'out';
-export type ConditionTrend = 'declining' | 'recovering';
+export type ConditionTrend = 'declining' | 'recovering' | 'steady';
 
 export interface ObjectiveView {
   readonly id: string;
@@ -63,6 +64,8 @@ export interface ConditionView {
   readonly value: number;
   readonly trend: ConditionTrend;
   readonly low: boolean;
+  /** Additive (levels with the constant cold): 0..1 for the warmth bar, which then always shows. */
+  readonly ratio?: number;
 }
 
 export interface ButtonView {
@@ -72,7 +75,14 @@ export interface ButtonView {
   readonly action: GameAction;
 }
 
+export interface UpgradeCardView {
+  readonly id: UpgradeId;
+  readonly title: string;
+  readonly note: string;
+}
+
 export type OverlayView =
+  | { readonly kind: 'upgrade'; readonly title: string; readonly cards: readonly UpgradeCardView[]; readonly buttons: readonly ButtonView[] }
   | { readonly kind: 'failure'; readonly title: string; readonly reason: FailureReason; readonly cause: string; readonly hint: string; readonly buttons: readonly ButtonView[] }
   | {
       readonly kind: 'won';
@@ -218,6 +228,10 @@ export function conditionView(snap: SimSnapshot, prevCondition: number | null, c
   const value = snap.player.condition;
   const low = value <= conditionMax * LOW_CONDITION_RATIO;
   if (snap.player.collapsed) return { value, trend: 'declining', low: true };
+  if (snap.cold) {
+    const trend: ConditionTrend = snap.cold.losing ? 'declining' : value < conditionMax ? 'recovering' : 'steady';
+    return { value, trend, low: snap.cold.danger, ratio: Math.min(1, Math.max(0, value / conditionMax)) };
+  }
   if (prevCondition === null || prevCondition === value) return null;
   return { value, trend: value < prevCondition ? 'declining' : 'recovering', low };
 }
@@ -251,6 +265,24 @@ export function countOptionalCachesFound(snap: SimSnapshot, level: LevelData | n
   return snap.resources.filter((r) => optional.has(r.id) && r.revealed).length;
 }
 
+/** Only for levels with the constant cold: how many people were reached before they froze. */
+function inTimeRow(snap: SimSnapshot): SummaryRow[] {
+  if (!snap.cold) return [];
+  const home = snap.survivors.filter((s) => (s.status === 'resting' || s.status === 'worker') && !s.reachedTooLate).length;
+  return [{ id: 'inTime', label: pt('summary.inTime'), value: pt('summary.count', { a: home, b: snap.survivors.length }) }];
+}
+
+/** A short message for things that happen to the player or the people out in the cold; null for everything else. */
+export function noticeFor(snap: SimSnapshot): string | null {
+  for (const e of snap.events) {
+    if (e.type === 'PlayerCarriedHome') return pt(Object.keys(e.dropped).length > 0 ? 'cold.carriedHomeLoad' : 'cold.carriedHome');
+    if (e.type === 'PlayerChilled') return pt('cold.danger');
+    if (e.type === 'SurvivorFroze') return pt('cold.froze');
+    if (e.type === 'CoalDugUp') return pt('cold.coalDug');
+  }
+  return null;
+}
+
 export function overlayView(snap: SimSnapshot, history: HudHistory, level: LevelData | null): OverlayView | null {
   if (snap.phase === 'failed') {
     const reason: FailureReason = snap.failure?.reason ?? 'all-collapsed';
@@ -272,8 +304,12 @@ export function overlayView(snap: SimSnapshot, history: HudHistory, level: Level
       highlight: highlightText(summary),
       buttons: [{ id: 'replay', label: t('btn.replay'), enabled: true, action: { type: 'RESTART_LEVEL' } }],
       summary,
-      rows: summaryRows(summary),
+      rows: [...summaryRows(summary), ...inTimeRow(snap)],
     };
+  }
+  if (snap.phase !== 'paused' && snap.upgrades?.offer) {
+    const cards = snap.upgrades.offer.map((id) => ({ id, title: pt(`upgrade.${id}`), note: pt(`upgrade.${id}.note`) }));
+    return { kind: 'upgrade', title: pt('upgrade.title'), cards, buttons: cards.map((c) => ({ id: `upgrade-${c.id}`, label: c.title, enabled: true, action: { type: 'CHOOSE_UPGRADE', upgrade: c.id } })) };
   }
   if (snap.phase === 'paused') {
     return { kind: 'paused', title: t('pause.title'), buttons: [{ id: 'resume', label: t('btn.resume'), enabled: true, action: { type: 'RESUME' } }] };
@@ -283,6 +319,8 @@ export function overlayView(snap: SimSnapshot, history: HudHistory, level: Level
 
 export function announcementsFor(snap: SimSnapshot): string[] {
   const out: string[] = [];
+  const notice = noticeFor(snap);
+  if (notice) out.push(notice);
   for (const e of snap.events) {
     switch (e.type) {
       case 'InventoryFull':
@@ -330,6 +368,9 @@ export function announcementsFor(snap: SimSnapshot): string[] {
         break;
       case 'SledAttached':
         out.push(pt('sled.attachedAnnounce'));
+        break;
+      case 'UpgradeOffered':
+        out.push(`${pt('upgrade.title')}: ${e.options.map((id, i) => `${i + 1} ${pt(`upgrade.${id}`)}`).join(', ')}`);
         break;
       case 'PortableHeaterPicked':
         out.push(pt('heater.pickedAnnounce'));

@@ -222,6 +222,7 @@ export function bootstrap(parent: HTMLElement): { shell: Shell } {
       scene?.setRenderOptions?.({ reducedMotion: shell.settings.reducedMotion, reducedParticles: shell.settings.reducedParticles, highContrast: shell.settings.highContrast, biome, cosmetics: cosmetics.render });
       for (const snap of f.stepped) {
         scene?.ingestStep(snap);
+        hud?.ingestStep(snap);
         audio.playSnapshot(snap);
         if (snap.events.length > 0) telemetry.observeEvents(levelId, snap.events);
         if (!offCampaign() && snap.events.some((e) => e.type === 'CheckpointRestored')) void shell.onCheckpointRetry(levelId);

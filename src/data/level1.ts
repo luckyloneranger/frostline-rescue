@@ -165,4 +165,7 @@ export const LEVEL_1: LevelData = {
   rope: { x: 7.5, y: 17.5 },
   cameraBounds: { x: 0, y: 0, width: 14, height: 24 },
   rngSeed: 20261229,
+  // Constant cold outside the warm zones, and an upgrade choice after each building.
+  exposure: 1,
+  upgrades: true,
 };

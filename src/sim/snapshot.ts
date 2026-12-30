@@ -14,6 +14,8 @@ import { buildHazardsSnapshot } from './hazards';
 import { portableHeaterAvailable, portableHeaterConfig, portableHeaterEntry, portableHeaterLifetimeSec } from './portable-heater';
 import { sledAvailable, sledCapacityBonus, sledConfig, sledPosition } from './sled';
 import type { GameState } from './state';
+import { freezeView, playerExposed, warmHoldSec } from './exposure';
+import { upgradedBalance } from './upgrades';
 import { workerWork } from './worker-jobs';
 
 export function bagTotal(bag: ResourceBag): number {
@@ -96,10 +98,11 @@ function deepFreeze<T>(value: T): T {
 export function buildSnapshot(
   state: GameState,
   level: LevelData,
-  balance: BalanceConfig,
+  baseBalance: BalanceConfig,
   events: readonly DomainEvent[],
   checkpointAvailable: boolean,
 ): SimSnapshot {
+  const balance = upgradedBalance(baseBalance, state);
   const radii = warmRadii(state, balance);
   const furnaceLvl = balance.furnace.levels[state.camp.buildings.furnace];
   const confirmTicks = (balance.camp.buildConfirmSec * 1000) / SIM_TICK_MS;
@@ -176,10 +179,11 @@ export function buildSnapshot(
       condition: s.condition,
       role: s.role,
       progress: s.status === 'warming'
-        ? Math.min(1, (s.timerTicks * tickSec) / balance.rescue.warmHoldSec)
+        ? Math.min(1, (s.timerTicks * tickSec) / warmHoldSec(balance, s))
         : s.status === 'resting'
           ? Math.min(1, (s.timerTicks * tickSec) / balance.rescue.recoverySec)
           : 0,
+      ...freezeView(state, level, balance, s),
       ...(s.status === 'worker' ? { work: workerWork(state, level, balance, s) } : {}),
     })),
     resources: state.resources.map((r) => ({ id: r.id, position: { ...r.pos }, resource: r.resource, remaining: r.remaining, revealed: r.revealed })),
@@ -208,7 +212,7 @@ export function buildSnapshot(
     events: events.map((e) => ({ ...e })),
   };
   // Additive Level 3 fields are attached only when the level uses them, so other snapshots are unchanged.
-  const extra: { heaters?: SimSnapshot['heaters']; visibilityFactor?: number; sled?: SimSnapshot['sled']; rope?: SimSnapshot['rope']; portableHeaters?: SimSnapshot['portableHeaters']; hazards?: SimSnapshot['hazards'] } = {};
+  const extra: { heaters?: SimSnapshot['heaters']; visibilityFactor?: number; sled?: SimSnapshot['sled']; rope?: SimSnapshot['rope']; portableHeaters?: SimSnapshot['portableHeaters']; hazards?: SimSnapshot['hazards']; cold?: SimSnapshot['cold']; upgrades?: SimSnapshot['upgrades'] } = {};
   if (level.heaters && level.heaters.length > 0) {
     const lvl1 = balance.furnace.levels[1];
     extra.heaters = level.heaters.map((h) => ({
@@ -265,5 +269,11 @@ export function buildSnapshot(
   // P2 hazards (FR-17): only for levels that author them.
   const hz = buildHazardsSnapshot(state, level, balance, SIM_TICK_MS / 1000);
   if (hz) extra.hazards = hz;
+  const cold = playerExposed(state, level, balance);
+  if (cold) extra.cold = cold;
+  if (level.upgrades) {
+    const offer = state.upgrades?.offer ?? [];
+    extra.upgrades = { owned: [...(state.upgrades?.owned ?? [])], offer: offer.length > 0 ? [...offer] : null };
+  }
   return deepFreeze(Object.keys(extra).length > 0 ? { ...snapshot, ...extra } : snapshot);
 }

@@ -40,6 +40,8 @@ export interface HudLayout {
   readonly contextAction: Rect;
   readonly pause: Rect;
   readonly condition: Rect;
+  /** Warmth bar, in the same row as the condition pill it replaces on levels with the constant cold. */
+  readonly warmth: Rect;
   /** P1 sled chip, centred above the condition pill; clear of the workers toggle and action button. */
   readonly sled: Rect;
   /** P2 portable heater chip, stacked directly above the sled chip (never overlaps it). */
@@ -67,6 +69,7 @@ export function computeLayout(opts: { forecastVisible: boolean; objectiveHasProg
     contextAction: { x: 294, y: 728, w: 84, h: 84 },
     pause: { x: 334, y: (hint ? 108 : 88) + extra, w: 44, h: 44 },
     condition: { x: 145, y: 752, w: 100, h: 28 },
+    warmth: { x: 100, y: 752, w: 190, h: 30 },
     sled: { x: 100, y: 704, w: 190, h: 44 },
     heater: { x: 100, y: 652, w: 190, h: 44 },
     hazard: { x: 100, y: 596, w: 190, h: 48 },

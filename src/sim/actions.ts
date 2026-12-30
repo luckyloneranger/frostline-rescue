@@ -60,6 +60,8 @@ export function validateAction(state: GameState, level: LevelData, action: unkno
       }
       if (!WORKER_ROLES.includes(a.role)) return { ok: false, reason: 'invalid-role' };
       return frozen ? { ok: false, reason: 'not-allowed-in-phase' } : { ok: true };
+    case 'CHOOSE_UPGRADE':
+      return state.upgrades?.offer.includes(a.upgrade) ? { ok: true } : { ok: false, reason: 'unknown-target' };
     case 'RETRY_FROM_CHECKPOINT':
       return hasCheckpoint ? { ok: true } : { ok: false, reason: 'no-checkpoint' };
     case 'RESTART_LEVEL':

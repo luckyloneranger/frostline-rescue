@@ -24,6 +24,10 @@ export const BUILDING_TYPES: readonly BuildingType[] = ['furnace', 'shelter', 'w
 export type WorkerRole = 'stoker' | 'cook' | 'builder' | 'gatherer';
 export const WORKER_ROLES: readonly WorkerRole[] = ['stoker', 'cook', 'builder', 'gatherer'];
 
+/** Upgrades the player can pick after finishing a building (one of three offered). */
+export type UpgradeId = 'coat' | 'pack' | 'boots' | 'shovel' | 'hands' | 'embers' | 'crew';
+export const UPGRADE_IDS: readonly UpgradeId[] = ['coat', 'pack', 'boots', 'shovel', 'hands', 'embers', 'crew'];
+
 /** Position in logical tile units (floating point; tile (x,y) spans [x, x+1)). */
 export interface Vec2 {
   readonly x: number;

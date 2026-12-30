@@ -207,7 +207,7 @@ const LEVEL_REQUIRED = [
   'schemaVersion', 'id', 'nameKey', 'width', 'height', 'collision', 'snow', 'playerSpawn', 'camp', 'entities', 'pads',
   'objectives', 'completionObjectives', 'weather', 'tutorials', 'cameraBounds', 'rngSeed',
 ] as const;
-const LEVEL_OPTIONAL = ['heaters', 'sled', 'portableHeaters', 'fragileIce', 'avalancheZones', 'biome', 'rope'] as const;
+const LEVEL_OPTIONAL = ['heaters', 'sled', 'portableHeaters', 'fragileIce', 'avalancheZones', 'biome', 'rope', 'exposure', 'upgrades'] as const;
 
 /** Strict structural parse of a LevelData value. Throws Fail; use `checkLevel` for a result. */
 function parseLevel(v: unknown, path: string): LevelData {
@@ -304,6 +304,8 @@ function parseLevel(v: unknown, path: string): LevelData {
   }
   if (has(o, 'biome')) level.biome = id(o.biome, `${path}.biome`);
   if (has(o, 'rope')) level.rope = point(o.rope, `${path}.rope`);
+  if (has(o, 'exposure')) level.exposure = num(o.exposure, `${path}.exposure`, 0, 5);
+  if (has(o, 'upgrades')) level.upgrades = bool(o.upgrades, `${path}.upgrades`);
   const total = countObjects(level);
   if (total > EDITOR_LIMITS.maxObjects) fail('too-many-objects', path, `more than ${EDITOR_LIMITS.maxObjects} objects`);
   return level;

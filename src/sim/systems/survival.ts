@@ -17,6 +17,7 @@
 import { START_BLIZZARD_TARGET } from '../actions';
 import type { SystemContext, SimSystem } from '../context';
 import type { GameState, MutVec2, SurvivorState } from '../state';
+import { emberGlow, exposureOf, playerLossPerSec, stepBlackout, stepCoalSupply, stepFreezing, warmHoldSec } from '../exposure';
 import { activePortableHeaters } from '../portable-heater';
 import { campRadius, litHeaters, requirementMet, warmRadii } from '../snapshot';
 
@@ -44,7 +45,7 @@ const dist = (a: { x: number; y: number }, b: { x: number; y: number }): number 
 export function zoneAt(state: GameState, ctx: SystemContext, pos: { x: number; y: number }): WarmZone {
   const { inner, outer } = warmRadii(state, ctx.balance);
   const d = dist(pos, ctx.level.camp);
-  if (inner > 0 && d <= inner) return 'inner';
+  if ((inner > 0 && d <= inner) || emberGlow(state, ctx.level, ctx.balance, pos)) return 'inner';
   let zone: WarmZone = outer > 0 && d <= outer ? 'outer' : 'outside';
   // Additive (Level 3, FR-09): remote heaters add their own warm zones.
   for (const h of litHeaters(state, ctx.level, ctx.balance)) {
@@ -235,13 +236,13 @@ function moveFollower(state: GameState, ctx: SystemContext, s: SurvivorState, ra
 /** Step 6: survivor warming, following, separation (follower navigation). */
 export const stepFollowers: SimSystem = (state, ctx) => {
   const { rescue, player: pb } = ctx.balance;
-  const holdTicks = ticksFor(rescue.warmHoldSec, ctx.dt);
   const recoveryTicks = ticksFor(rescue.recoverySec, ctx.dt);
   const reviveAt = pb.conditionMax * REVIVE_FRACTION;
   const player = state.player;
   let rank = 0;
 
   for (const s of state.survivors) {
+    const holdTicks = ticksFor(warmHoldSec(ctx.balance, s), ctx.dt);
     const near = !player.collapsed && dist(s.pos, player.pos) <= rescue.interactRadius;
     switch (s.status) {
       case 'hidden': {
@@ -265,7 +266,7 @@ export const stepFollowers: SimSystem = (state, ctx) => {
       }
       case 'warming': {
         if (!near) {
-          s.status = s.condition <= 0 ? 'collapsed' : 'stranded';
+          s.status = s.condition <= 0 && !s.froze ? 'collapsed' : 'stranded';
           s.timerTicks = 0;
           break;
         }
@@ -306,7 +307,8 @@ export const stepFollowers: SimSystem = (state, ctx) => {
 };
 
 function finishWarming(ctx: SystemContext, s: SurvivorState, reviveAt: number): void {
-  const wasCollapsed = s.condition <= 0;
+  const wasCollapsed = s.condition <= 0 && !s.froze;
+  if (s.froze) s.froze = 'thawed';
   s.status = 'following';
   s.timerTicks = 0;
   if (s.condition < reviveAt) s.condition = reviveAt;
@@ -434,7 +436,10 @@ export const stepCondition: SimSystem = (state, ctx) => {
   // Player.
   const p = state.player;
   const pZone = zoneAt(state, ctx, p.pos);
-  const pRate = conditionRatePerSec(state, ctx, pZone);
+  const cold = exposureOf(ctx.level, ctx.balance);
+  const base = conditionRatePerSec(state, ctx, pZone);
+  const pRate = cold && pZone === 'outside' ? -playerLossPerSec(cold, -base) : base;
+  const before = p.condition;
   if (p.collapsed) {
     const recover = pZone === 'inner' ? ctx.balance.cold.innerRecoveryPerSec : pRate >= 0 ? ctx.balance.cold.mildLossPerSec : 0;
     p.condition = clampCondition(p.condition + recover * dt, max);
@@ -444,7 +449,12 @@ export const stepCondition: SimSystem = (state, ctx) => {
     if (p.condition <= 0) {
       p.collapsed = true;
       ctx.emit({ type: 'PlayerCollapsed' });
-    }
+    } else if (cold && before >= cold.chilledBelow && p.condition < cold.chilledBelow) ctx.emit({ type: 'PlayerChilled' });
+  }
+  if (cold) {
+    stepBlackout(state, ctx, cold, pZone === 'inner');
+    stepFreezing(state, ctx, cold);
+    stepCoalSupply(state, ctx);
   }
 
   // Survivors.

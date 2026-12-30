@@ -106,11 +106,13 @@ export class World3D {
   private outfit: string | null = null;
   private deco: THREE.Object3D | null = null;
   private decoKey: string | null = null;
-  private readonly folk = new Map<string, { fig: Figure; pop: number }>();
+  private readonly folk = new Map<string, { fig: Figure; ice: THREE.Mesh | null }>();
   private readonly coalBin = new THREE.Group();
   private readonly coalLumps: THREE.Mesh[] = [];
   private meals = 0;
   private workT = 0;
+  private readonly iceGeo = new THREE.CylinderGeometry(0.42, 0.62, 1.5, 6).toNonIndexed();
+  private readonly iceMat = new THREE.MeshStandardMaterial({ color: 0x9fdcff, emissive: 0x2a7fc4, emissiveIntensity: 0.35, transparent: true, opacity: 0.62, roughness: 0.12, flatShading: true, depthWrite: false });
   private readonly folkRings = new Map<string, ProgressRing>();
   private readonly tents: Built[] = [];
   private readonly built = new Map<string, Built>();
@@ -325,6 +327,17 @@ export class World3D {
           }
           if (particles) this.sparks.burst(this.level.camp.x, 1.2, this.level.camp.y + 0.6, { count: 14, color: 0xffb03a, speed: 1.4, up: 3.4, size: 0.05, life: 0.9, gravity: 2 });
           break;
+        case 'SurvivorFroze': {
+          const f = s.survivors.find((q) => q.id === e.survivorId);
+          if (f && particles) this.puffs.burst(f.position.x, 1, f.position.y, { count: 14, color: 0xa8e2ff, speed: 1.6, up: 2.2, size: 0.1, life: 0.7, spread: 0.4 });
+          break;
+        }
+        case 'CoalDugUp':
+          if (particles) this.puffs.burst(e.x, 0.3, e.y, { count: 16, color: 0x3a3f47, speed: 2.2, up: 3.4, size: 0.1, life: 0.7, spread: 0.3 });
+          break;
+        case 'UpgradeChosen':
+          this.confetti(s.player.position.x, 1.2, s.player.position.y, 18);
+          break;
         case 'BlizzardStarted':
           this.shake = 0.3;
           break;
@@ -339,7 +352,7 @@ export class World3D {
   /** Draw one frame. `alpha` blends the previous and current step; `dtMs` drives cosmetic motion only. */
   applySnapshot(s: SimSnapshot, alpha: number, dtMs: number): void {
     const dt = Math.min(0.1, Math.max(0, dtMs / 1000));
-    const frozen = s.phase === 'paused' || s.phase === 'failed';
+    const frozen = s.phase === 'paused' || s.phase === 'failed' || !!s.upgrades?.offer;
     const adt = frozen ? 0 : dt;
     this.time += adt;
     if (this.steps.push(s)) this.reset(s);
@@ -380,6 +393,8 @@ export class World3D {
     this.labels.destroy();
     this.hero.dispose();
     for (const f of this.folk.values()) f.fig.dispose();
+    this.iceGeo.dispose();
+    this.iceMat.dispose();
     for (const r of this.folkRings.values()) r.dispose();
     for (const p of this.pads.values()) p.ring.dispose();
     for (const g of Object.values(this.geo)) g.dispose();
@@ -737,7 +752,7 @@ export class World3D {
       const shown = sv.status !== 'hidden' || this.calling(s, sv);
       let f = this.folk.get(sv.id);
       if (!f) {
-        f = { fig: new Figure(SURVIVOR_OUTFITS[i % SURVIVOR_OUTFITS.length]!, false), pop: 0 };
+        f = { fig: new Figure(SURVIVOR_OUTFITS[i % SURVIVOR_OUTFITS.length]!, false), ice: null };
         f.fig.root.scale.setScalar(1.02);
         this.folk.set(sv.id, f);
         this.scene.add(f.fig.root);
@@ -772,8 +787,11 @@ export class World3D {
         working = pose === 'stir' || pose === 'work';
       } else if (sv.work?.idle && sv.work.idle !== 'noJob' && sv.work.idle !== 'furnaceFull') pose = 'idle';
       else if (sv.status === 'resting' || sv.status === 'worker' || sv.status === 'warming') pose = 'warm';
+      const ice = sv.freeze?.frozen === true;
+      if (ice) pose = 'idle';
+      this.setIce(f, ice ? 1 - (sv.status === 'warming' ? sv.progress : 0) : 0, x, fig.root.position.y, z);
       fig.pose = pose;
-      const cold = sv.status === 'hidden' || sv.status === 'stranded' ? 1 : sv.status === 'warming' ? 1 - sv.progress : sv.status === 'collapsed' ? 1 : 0;
+      const cold = sv.status === 'hidden' || sv.status === 'stranded' ? (sv.freeze ? 1 - sv.freeze.left * 0.75 : 1) : sv.status === 'warming' ? 1 - sv.progress : sv.status === 'collapsed' ? 1 : 0;
       fig.frost = ease(fig.frost, cold, 6, dt);
       if (pose === 'run') fig.face(vx, vz, dt);
       else if (sv.work && sv.role) fig.face(sv.work.focus.x - x, sv.work.focus.y - z + 0.01, dt, 9);
@@ -783,7 +801,7 @@ export class World3D {
       fig.setJob(sv.status === 'worker' ? sv.role : null);
       this.setHeld(fig.hands, sv.role === 'stoker' ? (sv.work?.carrying ?? null) : null);
       this.setHeld(fig.pack, sv.role === 'gatherer' ? (sv.work?.carrying ?? null) : null);
-      fig.update(dt, speed, 0, motion);
+      fig.update(ice ? 0 : dt, speed, 0, motion);
       if (working && spark && sv.work) {
         const at = sv.work.focus;
         if (pose === 'stir') this.smoke.burst(at.x, 0.6, at.y, { count: 1, color: 0xf2f6fb, speed: 0.15, up: 0.9, size: 0.09, life: 1.1, gravity: -0.2, drag: 0.6, grow: 0.14 });
@@ -807,6 +825,25 @@ export class World3D {
       t.t = Math.min(1, t.t + dt * 2);
       t.group.scale.setScalar(Math.max(0.01, popOut(t.t)) * 1.1);
     }
+  }
+
+  /** A block of ice round someone who froze; it shrinks as they are warmed and shatters when they are free. */
+  private setIce(f: { ice: THREE.Mesh | null }, left: number, x: number, y: number, z: number): void {
+    if (left <= 0) {
+      if (!f.ice) return;
+      this.scene.remove(f.ice);
+      f.ice = null;
+      if (!this.opts.reducedParticles) this.puffs.burst(x, y + 0.6, z, { count: 18, color: 0xa8e2ff, speed: 2.4, up: 3.2, size: 0.11, life: 0.7, spread: 0.4 });
+      return;
+    }
+    if (!f.ice) {
+      f.ice = new THREE.Mesh(this.iceGeo, this.iceMat);
+      f.ice.rotation.y = 0.5;
+      this.scene.add(f.ice);
+    }
+    const k = 0.55 + left * 0.45;
+    f.ice.position.set(x, y + 0.72 * k, z);
+    f.ice.scale.set(1, k, 1);
   }
 
   /** Show one unit in someone's arms or on their back. */
@@ -1214,10 +1251,11 @@ export class World3D {
     }
     for (const sv of s.survivors) {
       const calls = this.calling(s, sv) || sv.status === 'stranded' || sv.status === 'separated';
-      const text = calls ? tk('world.helpShout') : sv.status === 'collapsed' ? tk('a11y.world.collapsed') : this.jobLabel(sv);
+      const ice = calls && sv.freeze?.frozen === true;
+      const text = ice ? pt('world.frozen') : calls ? tk('world.helpShout') : sv.status === 'collapsed' ? tk('a11y.world.collapsed') : this.jobLabel(sv);
       if (!text) continue;
       const at = this.screen(sv.position.x, calls ? 2.1 : 1.65, sv.position.y);
-      if (at.ok) l.put(sv.id, calls ? 'help' : 'role', text, at.x, at.y, { ...(sv.work?.idle ? { state: 'idle' } : {}), scale: calls && !this.opts.reducedMotion ? 1 + Math.sin(this.time * 7 + sv.position.x) * 0.07 : 1 });
+      if (at.ok) l.put(sv.id, calls ? 'help' : 'role', text, at.x, at.y, { ...(ice ? { state: 'ice' } : sv.work?.idle ? { state: 'idle' } : {}), ...(calls && sv.freeze && !ice ? { meter: sv.freeze.left } : {}), scale: calls && !ice && !this.opts.reducedMotion ? 1 + Math.sin(this.time * 7 + sv.position.x) * 0.07 : 1 });
     }
     this.gains = this.gains.filter((g) => (g.t += dt) < 1.1);
     this.gains.forEach((g, i) => {
