@@ -62,7 +62,7 @@ const CSS = `
 .fr-bar-fill{height:100%;background:${PALETTE.success};width:0}
 .fr-forecast{display:flex;align-items:center;justify-content:center;font-size:calc(12px*var(--fr-ts,1));font-weight:800;border-radius:16px;padding:0 8px;text-align:center}
 .fr-forecast[data-mode=blizzard]{background:${PALETTE.cold};color:#0E1B26}
-.fr-counters{display:flex;flex-wrap:wrap;gap:4px 6px;align-content:flex-start}
+.fr-counters{display:flex;flex-wrap:wrap;gap:4px;align-content:flex-start}
 .fr-chip{display:inline-flex;align-items:center;gap:3px;font-size:calc(17px*var(--fr-ts,1));font-weight:800}
 .fr-glyph{display:inline-flex;width:18px;height:18px;border-radius:5px;align-items:center;justify-content:center;font-size:calc(11px*var(--fr-ts,1));font-weight:800;color:#fff}
 .fr-fuel{font-size:calc(12px*var(--fr-ts,1));font-weight:700;width:100%;line-height:1.2}
@@ -392,7 +392,7 @@ export function createHud(root: HTMLElement, options: HudOptions = {}): Hud {
       forecastVisible: m.forecast !== null,
       objectiveHasProgress: m.objective?.progressText != null,
       fuelHint: m.fuel !== null && m.fuel.warning !== 'ok',
-      counterRows: m.counters.reduce((w, c) => w + 27 + 10 * String(c.amount).length, -6) > 108 ? 2 : 1,
+      counterRows: m.counters.reduce((w, c) => w + 25 + 11 * String(c.amount).length, -4) > 108 ? 2 : 1,
     });
 
     objective.hidden = m.objective === null;

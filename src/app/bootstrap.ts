@@ -7,6 +7,7 @@ import { DEFAULT_BALANCE } from '../content/balance';
 import { LEVEL_ORDER, getLevel } from '../content/levels';
 import { LEVEL_3_STRINGS } from '../content/level3';
 import { LEVEL_4_STRINGS } from '../content/level4';
+import { TREK_STRINGS } from '../data/trek';
 import { biomeForLevel } from '../content/biomes';
 import { ensureProductStrings, pt } from '../content/product-strings';
 import { createCloudController, createCloudStateStore, createLocalData, createSyncEngine, resolveCloudProviders } from '../cloud';
@@ -63,6 +64,7 @@ function open3d(parent: HTMLElement, level: LevelData): World3D | null {
 export function bootstrap(parent: HTMLElement): { shell: Shell } {
   registerStrings(LEVEL_3_STRINGS);
   registerStrings(LEVEL_4_STRINGS);
+  registerStrings(TREK_STRINGS);
   registerStrings(CLOUD_STRINGS_EN);
   ensureProductStrings();
   const store = openStore();

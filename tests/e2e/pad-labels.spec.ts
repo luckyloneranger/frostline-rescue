@@ -2,7 +2,7 @@
 // screen edge. The player is moved next to each pad row at both map edges; every label box that
 // is on screen must lie fully inside the viewport. Reads `window.__frostlineLabels` (render-only hook).
 import { expect, test, type Page } from '@playwright/test';
-import { getLevel } from '../../src/content/levels';
+import { LEVEL_ORDER, getLevel } from '../../src/content/levels';
 import { inject, trackErrors, waitForLevel } from './helpers/page';
 import { mutate } from './helpers/runs';
 
@@ -16,7 +16,7 @@ declare global {
 const frames = (page: Page, n: number) =>
   page.evaluate((k) => new Promise<void>((done) => { let i = 0; const f = () => (++i >= k ? done() : requestAnimationFrame(f)); requestAnimationFrame(f); }), n);
 
-for (const id of ['level-1', 'level-2', 'level-3', 'level-4']) {
+for (const id of LEVEL_ORDER) {
   test(`${id} pad labels stay inside the 390x844 viewport`, async ({ page }) => {
     test.setTimeout(90_000); // 240 frames of 3D take about 30 s with software rendering
     await page.setViewportSize({ width: 390, height: 844 });

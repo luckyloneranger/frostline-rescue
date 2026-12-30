@@ -49,9 +49,9 @@ describe('Level 4 validates', () => {
 
 describe('Level 4 registry and design', () => {
   it('is registered after Level 3 so it unlocks once Level 3 is cleared', () => {
-    expect(LEVEL_ORDER).toEqual(['level-1', 'level-2', 'level-3', 'level-4']);
+    expect(LEVEL_ORDER.slice(0, 4)).toEqual(['level-1', 'level-2', 'level-3', 'level-4']);
     expect(getLevel('level-4')).toBe(L);
-    expect(LEVELS.at(-1)).toBe(L);
+    expect(LEVELS[3]).toBe(L);
   });
 
   it('uses the frozen-coast biome; Levels 1-3 keep the default tundra', () => {
