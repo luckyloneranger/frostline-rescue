@@ -28,9 +28,11 @@ for (const vp of VIEWPORTS) {
     // Level select after Level 1: Level 2 unlocked, Level 3 still locked.
     await page.getByTestId('hud-btn-level-select').click();
     await expect(page.getByTestId('level-level-1')).toContainText('(done)');
-    await expect(page.getByTestId('level-level-2')).toBeEnabled();
-    await expect(page.getByTestId('level-level-3')).toBeDisabled();
+    await page.getByTestId('level-level-3').click();
+    await expect(page.getByTestId('level-play')).toBeDisabled();
     await page.getByTestId('level-level-2').click();
+    await expect(page.getByTestId('level-play')).toBeEnabled();
+    await page.getByTestId('level-play').click();
     await waitForLevel(page, 'level-2');
     const l2 = await snap(page);
     expect(l2.camp.pads.map((p) => p.id)).toContain('pad-bridge');
@@ -56,6 +58,7 @@ for (const vp of VIEWPORTS) {
 
     // Replay from level select launches a fresh run.
     await page.getByTestId('level-level-1').click();
+    await page.getByTestId('level-play').click();
     await waitForLevel(page, 'level-1');
     expect((await snap(page)).phase).toBe('playing');
     expect(errors).toEqual([]);

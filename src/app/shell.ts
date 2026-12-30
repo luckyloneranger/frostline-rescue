@@ -48,6 +48,8 @@ export interface LevelRow {
   readonly hasSled?: boolean;
   /** Additive (star goals): the level has a time goal, so its card shows stars. */
   readonly hasStars?: boolean;
+  /** Additive (star goals): the time goal in seconds, for spelling the goals out. */
+  readonly parSec?: number;
 }
 
 export interface SettingsModel {
@@ -79,7 +81,8 @@ export interface ShellDeps {
   readonly levelName: (id: string) => string;
   /** P1 additive: whether a level authors an optional sled (level-select card note). */
   readonly levelHasSled?: (id: string) => boolean;
-  readonly levelHasStars?: (id: string) => boolean;
+  /** Additive (star goals): the level's time goal in seconds; undefined on levels without stars. */
+  readonly levelParSec?: (id: string) => number | undefined;
   readonly view: ShellView;
   /** Starts (or restarts) gameplay for a level. */
   readonly launch: (req: LaunchRequest) => void;
@@ -187,6 +190,7 @@ export function createShell(deps: ShellDeps): Shell {
         order.map((id, i) => {
           const record = profile.levels[id];
           const prev = i > 0 ? order[i - 1] : undefined;
+          const parSec = deps.levelParSec?.(id);
           return {
             id,
             name: deps.levelName(id),
@@ -196,7 +200,7 @@ export function createShell(deps: ShellDeps): Shell {
             ...(record ? { record } : {}),
             ...(prev !== undefined ? { previousName: deps.levelName(prev) } : {}),
             ...(deps.levelHasSled?.(id) ? { hasSled: true } : {}),
-            ...(deps.levelHasStars?.(id) ? { hasStars: true } : {}),
+            ...(parSec !== undefined ? { hasStars: true, parSec } : {}),
           };
         }),
       );

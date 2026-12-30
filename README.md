@@ -22,7 +22,7 @@ PW_CHANNEL=chrome npm run test:e2e   # use installed Google Chrome instead of do
 
 ## Playing
 
-Play from the title screen; Level select offers First Flame, Buried Road, Silent Station and Driftwood Shore (each unlocks after the previous one). Progress and settings persist in browser storage.
+Play from the title screen; Level select is a map of the trek with a stop for each of the 14 levels (each unlocks after the previous one). Its pictures in `src/ui/level-art/` are rendered from the game's own models: after moving a stop or adding a level, edit `src/ui/level-map.ts` and `tools/art/level-map/bake.ts`, then run `node tools/art/level-map/render.mjs`. Progress and settings persist in browser storage.
 `npm run dev`, then open http://127.0.0.1:5173 (portrait phone viewport works best).
 Move with WASD/arrow keys or drag anywhere on the lower part of the screen (floating thumb stick). Snow clears
 automatically in front of you; resources are picked up by walking over them. Walk into camp warmth to deposit,

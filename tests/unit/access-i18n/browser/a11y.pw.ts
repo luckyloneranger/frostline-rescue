@@ -130,11 +130,11 @@ test('keyboard-only: settings, Spanish, three levels, summaries, level select, r
   // Summary -> Level select -> cards in Spanish -> Escape back to title.
   await tabTo(page, 'hud-btn-level-select');
   await page.keyboard.press('Enter');
-  await expect(page.getByTestId('level-level-1')).toBeFocused();
+  await expect(page.getByTestId('level-level-4')).toBeFocused();
   await expect(page.getByTestId('level-level-1')).toContainText('(completado)');
   await expect(page.getByTestId('level-level-3')).toContainText('Estaci\u00f3n silenciosa');
-  await page.keyboard.press('Tab');
-  await expect(page.getByTestId('level-level-2')).toBeFocused();
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.getByTestId('level-level-3')).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('title-play')).toBeFocused();
 

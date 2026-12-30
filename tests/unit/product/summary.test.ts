@@ -4,6 +4,7 @@ import type { GameAction } from '../../../src/contracts';
 import { PRODUCT_STRINGS_EN, fmt, pt } from '../../../src/content/product-strings';
 import { LEVEL_1 } from '../../../src/data/level1';
 import { LEVEL_2 } from '../../../src/data/level2';
+import { existsSync } from 'node:fs';
 import type { LevelRow } from '../../../src/app/shell';
 import {
   DEFAULT_PROFILE,
@@ -17,7 +18,9 @@ import {
 } from '../../../src/persist';
 import { createHud } from '../../../src/ui/hud';
 import { HudTracker, buildHudModel, sledView } from '../../../src/ui/hud-model';
-import { levelCardModel, renderLevelCards } from '../../../src/ui/level-select';
+import { TREK_MAPS } from '../../../src/ui/level-map';
+import { LEVELS } from '../../../src/content/levels';
+import { frontierIndex, levelCardModel, openingIndex, renderLevelMap } from '../../../src/ui/level-select';
 import { STRINGS_EN } from '../../../src/ui/strings';
 import {
   campCondition,
@@ -279,29 +282,72 @@ class FakeDoc {
 }
 
 describe('DOM rendering', () => {
-  it('level cards are buttons; locked ones are disabled and do not start', () => {
+  const mapRows: LevelRow[] = [
+    { id: 'level-1', name: 'First Flame', unlocked: true, completed: true, number: 1, hasStars: true, parSec: 240, record: { completions: 1, bestTicks: 1200, checkpointRetries: 0, stars: 5, bestSummary: base } },
+    { id: 'level-2', name: 'Buried Road', unlocked: true, completed: false, number: 2, previousName: 'First Flame', hasSled: true, hasStars: true, parSec: 300 },
+    { id: 'level-3', name: 'Silent Station', unlocked: false, completed: false, number: 3, previousName: 'Buried Road', hasSled: true, hasStars: true, parSec: 360 },
+  ];
+
+  it('the level map opens on the next level; choosing a stop shows it and only Play starts it', () => {
     const doc = new FakeDoc();
     const card = doc.createElement('div');
     const started: string[] = [];
     let taps = 0;
-    const rows: LevelRow[] = [
-      { id: 'level-1', name: 'First Flame', unlocked: true, completed: true, number: 1, record: { completions: 1, bestTicks: 1200, checkpointRetries: 0, bestSummary: base } },
-      { id: 'level-2', name: 'Buried Road', unlocked: true, completed: false, number: 2, previousName: 'First Flame', hasSled: true },
-      { id: 'level-3', name: 'Silent Station', unlocked: false, completed: false, number: 3, previousName: 'Buried Road', hasSled: true },
-    ];
-    renderLevelCards(card as unknown as HTMLElement, rows, (id) => started.push(id), () => taps++);
+    renderLevelMap(card as unknown as HTMLElement, mapRows, (id) => started.push(id), () => taps++);
+    const panel = card.find('level-panel')!;
+    expect(card.find('levels-star-total')!.textContent).toBe('\u26052/9');
+    expect(card.find('level-level-2')!.getAttribute('aria-current')).toBe('true');
+    expect(panel.textContent).toContain('A sled is parked');
+
     const l1 = card.find('level-level-1')!;
     expect(l1.tagName).toBe('button');
     expect(l1.textContent).toContain('(done)');
+    expect(card.find('level-level-1-stars')!.textContent).toBe('\u2605\u2606\u2605');
+    l1.click();
+    expect(started).toEqual([]);
+    expect(panel.textContent).toContain('First Flame');
+    expect(panel.textContent).toContain('Finish within 4:00');
     expect(card.find('level-level-1-time')!.textContent).toBe('1:00');
     expect(card.find('level-level-1-camp')!.textContent).toBe('Steady \u00b7 fuel 50%');
-    expect(card.find('level-level-3')!.getAttribute('disabled')).toBe('');
-    expect(card.find('level-level-3')!.textContent).toContain('Finish Buried Road to unlock');
-    expect(card.find('level-level-3')!.textContent).not.toContain('sled'); // no spoilers while locked
+    expect(card.find('level-play')!.textContent).toBe('Replay');
+
+    // A locked stop can be looked at, but says what opens it instead of starting.
     card.find('level-level-3')!.click();
+    expect(card.find('level-play')!.getAttribute('disabled')).toBe('');
+    expect(card.find('level-play')!.textContent).toBe('Finish Buried Road to unlock');
+    expect(panel.textContent).not.toContain('sled'); // no spoilers while locked
+    card.find('level-play')!.click();
+    card.find('level-level-3')!.click();
+    expect(started).toEqual([]);
+
     card.find('level-level-2')!.click();
+    card.find('level-play')!.click();
     expect(started).toEqual(['level-2']);
-    expect(taps).toBe(2);
+    // Pressing the chosen stop again starts it too (Enter, Space or a double-click).
+    card.find('level-level-2')!.click();
+    expect(started).toEqual(['level-2', 'level-2']);
+    expect(taps).toBe(7);
+  });
+
+  it('comes back to the level last looked at, or the one after it once that is won', () => {
+    expect(frontierIndex(mapRows)).toBe(1);
+    expect(frontierIndex(mapRows.map((r) => ({ ...r, unlocked: true, completed: true })))).toBe(2);
+    expect(openingIndex(mapRows, null)).toBe(1);
+    expect(openingIndex(mapRows, { id: 'level-1', done: true })).toBe(0);
+    expect(openingIndex(mapRows, { id: 'level-1', done: false })).toBe(1);
+    expect(openingIndex(mapRows, { id: 'level-3', done: false })).toBe(1); // locked again after a reset
+  });
+
+  it('every level has a stop on both maps, inside the picture, and a picture of its own', () => {
+    for (const m of TREK_MAPS) {
+      expect(m.stops.length).toBe(LEVELS.length);
+      for (const [x, z] of m.stops) expect(x > 1 && x < m.width - 1 && z > 3 && z < m.depth - 1).toBe(true);
+      for (let i = 0; i < m.stops.length; i++) for (let j = 0; j < i; j++) {
+        const [a, b] = [m.stops[i]!, m.stops[j]!];
+        expect(Math.hypot(a[0] - b[0], a[1] - b[1]), `${m.id} ${j + 1}-${i + 1}`).toBeGreaterThan(3.5);
+      }
+    }
+    for (const l of LEVELS) expect(existsSync(`src/ui/level-art/${l.id}.webp`), l.id).toBe(true);
   });
 
   it('the completion dialog shows rows, highlight, note and Next/Replay/Level select in order', () => {

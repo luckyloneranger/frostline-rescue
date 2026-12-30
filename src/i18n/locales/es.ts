@@ -133,6 +133,7 @@ export const ES: Readonly<Record<MessageKey, string>> = {
   'levels.best.caches': 'Alijos opcionales',
   'levels.best.camp': 'Estado del campamento',
   'levels.feature.sled': 'Hay un trineo aparcado por aquí',
+  'levels.starTotal': 'Estrellas conseguidas: {a} de {b}',
   'summary.rescued': 'Supervivientes rescatados',
   'summary.time': 'Tiempo total',
   'summary.caches': 'Alijos opcionales encontrados',

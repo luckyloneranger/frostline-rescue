@@ -22,6 +22,7 @@ export const PRODUCT_STRINGS_EN: Readonly<Record<string, string>> = {
   'levels.best.caches': 'Optional caches',
   'levels.best.camp': 'Camp condition',
   'levels.feature.sled': 'A sled is parked somewhere here',
+  'levels.starTotal': 'Stars earned: {a} of {b}',
 
   // Completion summary.
   'summary.rescued': 'Survivors rescued',

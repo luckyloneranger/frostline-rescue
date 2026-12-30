@@ -79,3 +79,4 @@ Audio provenance is owned by the audio workstream (`docs/p1/audio.md`).
 | `public/assets/icons/mute.svg` | hud-icon | `tools/art/gen-art.mjs` | Node.js stdlib, hand-authored SVG | 2026-12-29 | Original, project-owned |
 | `public/assets/icons/sled.svg` | hud-icon | `tools/art/gen-art.mjs` | Node.js stdlib, hand-authored SVG | 2026-12-29 | Original, project-owned |
 | `public/assets/asset-manifest.json` | manifest | `tools/art/gen-art.mjs` | Node.js stdlib | 2026-12-29 | Original, project-owned |
+| `src/ui/level-art/*.webp` | level-select map, level pictures, hero marker | `tools/art/level-map/render.mjs` | Rendered from the game's own three.js models | 2026-12-30 | Original, project-owned |
