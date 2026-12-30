@@ -2,10 +2,12 @@
 import { describe, expect, it } from 'vitest';
 import type { BalanceConfig, GameAction, SimSnapshot } from '../../src/contracts';
 import { DEFAULT_BALANCE } from '../../src/content/balance';
-import { LEVEL_2 } from '../../src/data/level2';
-import { createSim } from '../../src/sim';
+import { LEVEL_2 as FULL } from '../../src/data/level2';
+import { createSim, withStorm } from '../../src/sim';
 import { Level2Bot, type Step } from './level2-bot';
 
+// The plain storm at the end; the wolf attack that replaces it is covered in finale.test.ts.
+const LEVEL_2 = withStorm(FULL);
 const MAX_TICKS = 20 * 60 * 25;
 const HOLD_ONLY: Step[] = [{ kind: 'hold' }];
 

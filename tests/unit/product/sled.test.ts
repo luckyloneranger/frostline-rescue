@@ -234,7 +234,7 @@ describe('sled placement', () => {
   const withSled = LEVELS.filter((l) => l.sled);
 
   it('the hauling levels author a sled; Level 1 does not', () => {
-    expect(withSled.map((l) => l.id)).toEqual(['level-2', 'level-3', 'level-6', 'level-10', 'level-14']);
+    expect(withSled.map((l) => l.id)).toEqual(['level-2', 'level-3', 'level-6', 'level-8', 'level-10', 'level-12', 'level-14']);
   });
 
   it.each(withSled.map((l) => [l.id, l] as const))('%s: sled is valid, reachable and nothing mandatory depends on it', (_id, level) => {

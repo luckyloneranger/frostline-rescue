@@ -10,10 +10,11 @@ import { createMemoryStorage, createSaveStore } from '../../src/persist';
 import { LEVEL_IDS, scriptedRun } from '../e2e/helpers/runs';
 
 function midBlizzard(levelId: string, retry: Checkpoint): Checkpoint {
-  const sim = createSim({ level: getLevel(levelId)!, balance: DEFAULT_BALANCE });
+  const level = getLevel(levelId)!;
+  const sim = createSim({ level, balance: DEFAULT_BALANCE });
   sim.restore(retry);
   for (let i = 0; i < 200; i++) sim.step();
-  expect(sim.snapshot().weather.stage).toBe('blizzard');
+  expect(sim.snapshot().weather.stage).toBe(level.finale ? 'finale' : 'blizzard');
   return sim.checkpoint();
 }
 

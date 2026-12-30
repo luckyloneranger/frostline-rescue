@@ -89,7 +89,7 @@ export const LEVEL_6: LevelData = sketchLevel({
   sledAfter: 'furnace1',
   drift: [[6, 11], [7, 11], [7, 22], [6, 22], [7, 18], [6, 18]],
   storm: { forecastSec: 25, blizzardSec: 45, severity: 'severe' },
-  finale: { kind: 'sled', exit: { x: 8.5, y: 1.5 }, people: [{ x: 2.5, y: 20.5 }, { x: 10.5, y: 13.5 }, { x: 2.5, y: 7.5 }], seconds: 19 },
+  finale: { kind: 'sled', exit: { x: 8.5, y: 1.5 }, people: [{ x: 2.5, y: 20.5 }, { x: 10.5, y: 13.5 }, { x: 2.5, y: 7.5 }], seconds: 21 },
   exposure: 1.1,
   parSec: 300,
 });
@@ -184,7 +184,7 @@ export const LEVEL_8: LevelData = sketchLevel({
   avalanches: [[10, 4, 5, 3], [1, 10, 5, 3], [10, 15, 5, 3]],
   drift: [[7, 19], [8, 19], [12, 14], [3, 13], [12, 8]],
   storm: { forecastSec: 20, blizzardSec: 45, severity: 'mild' },
-  finale: { kind: 'sled', exit: { x: 2.5, y: 1.5 }, people: [{ x: 3.5, y: 17.5 }, { x: 2.5, y: 12.5 }, { x: 12.5, y: 7.5 }], seconds: 24 },
+  finale: { kind: 'sled', exit: { x: 2.5, y: 1.5 }, people: [{ x: 3.5, y: 17.5 }, { x: 2.5, y: 12.5 }, { x: 12.5, y: 7.5 }], seconds: 26 },
   exposure: 1.2,
   parSec: 330,
   tutorials: [{ id: 'tut-avalanche', textKey: 'tut4.avalanche', showOn: 'AvalancheWarning', completeOn: 'AvalancheFell' }],
@@ -368,7 +368,7 @@ export const LEVEL_12: LevelData = sketchLevel({
   sledAfter: 'furnace2',
   drift: [[11, 15], [11, 16], [12, 15], [12, 16], [5, 11], [5, 18]],
   storm: { forecastSec: 20, blizzardSec: 50, severity: 'severe' },
-  finale: { kind: 'sled', exit: { x: 16.5, y: 1.5 }, people: [{ x: 17.5, y: 12.5 }, { x: 12.5, y: 7.5 }], seconds: 18 },
+  finale: { kind: 'sled', exit: { x: 16.5, y: 1.5 }, people: [{ x: 17.5, y: 12.5 }, { x: 12.5, y: 7.5 }], seconds: 21 },
   exposure: 1.2,
   parSec: 315,
 });

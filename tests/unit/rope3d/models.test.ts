@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { Figure, HERO_OUTFIT, SURVIVOR_OUTFITS } from '../../../src/render3d/figure';
 import { heaterModel, sledMesh } from '../../../src/render3d/gear';
+import { gate } from '../../../src/render3d/finale';
 import { iceBlock } from '../../../src/render3d/hazards';
 import * as P from '../../../src/render3d/props';
 import { Wolf } from '../../../src/render3d/wolf';
@@ -35,6 +36,7 @@ const MODELS: readonly (readonly [string, number, () => THREE.Object3D])[] = [
   ['coal bin', 1000, () => P.coalBin()],
   ['sled', 3500, () => sledMesh(null)],
   ['heater', 5000, () => heaterModel(false)],
+  ['finish gate', 4500, () => gate()],
   ['ice block', 300, () => mesh(iceBlock())],
 ];
 

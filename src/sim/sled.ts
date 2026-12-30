@@ -81,7 +81,8 @@ export function turnToward(heading: number, target: number, maxStep: number): nu
  */
 export function tryAttachSled(state: GameState, level: LevelData, balance: BalanceConfig): boolean {
   const p = state.player;
-  if (p.collapsed || !sledAvailable(state, level, balance)) return false;
+  // Nobody wants to pick up a sled by accident while fighting wolves or searching against the clock.
+  if (p.collapsed || state.weather.stage === 'finale' || !sledAvailable(state, level, balance)) return false;
   const def = level.sled as SledDef;
   if (Math.hypot(p.pos.x - def.x, p.pos.y - def.y) > SLED_ATTACH_REACH + EPS) return false;
   const fm = Math.hypot(p.facing.x, p.facing.y);

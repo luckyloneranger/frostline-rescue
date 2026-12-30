@@ -3,10 +3,12 @@
 import { describe, expect, it } from 'vitest';
 import type { BalanceConfig, GameAction, SimSnapshot } from '../../src/contracts';
 import { DEFAULT_BALANCE } from '../../src/content/balance';
-import { LEVEL_4 } from '../../src/content/level4';
-import { createSim } from '../../src/sim';
+import { LEVEL_4 as FULL } from '../../src/content/level4';
+import { createSim, withStorm } from '../../src/sim';
 import { L4_FINALE_PLAN, Level4Autoplay } from './level4-autoplay';
 
+// The plain storm at the end; the search that replaces it is covered in finale.test.ts.
+const LEVEL_4 = withStorm(FULL);
 const MAX_TICKS = 20 * 60 * 20;
 
 function run(balance: BalanceConfig = DEFAULT_BALANCE, opts: { sabotage?: boolean } = {}) {

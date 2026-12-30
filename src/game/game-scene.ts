@@ -177,6 +177,7 @@ export class GameScene extends Phaser.Scene {
     this.renderSled(snapshot);
     this.renderPortableHeaters(snapshot);
     this.renderWolves(snapshot);
+    this.renderFinale(snapshot);
     this.renderHazards(snapshot);
     this.updateCamera(view);
     this.clampLabels();
@@ -244,6 +245,19 @@ export class GameScene extends Phaser.Scene {
     }
     for (const [id, s] of this.clueSprites) if (!seen.has(id)) s.setVisible(false);
   }
+
+  /** The sled escape in this fallback view: a gold ring at the gate and the edge of the avalanche. */
+  private renderFinale(snap: SimSnapshot): void {
+    const f = snap.finale;
+    if (f?.kind !== 'sled' || !f.exit) return;
+    this.finaleGfx ??= this.add.graphics().setDepth(LAYER.pads + 3);
+    this.finaleGfx.clear().lineStyle(6, 0xffc247, 1).strokeCircle(f.exit.x * TILE_PX, f.exit.y * TILE_PX, TILE_PX * 1.1);
+    if (f.front === null) return;
+    const y = f.front * TILE_PX;
+    this.finaleGfx.fillStyle(0xffffff, 0.9).fillRect(0, y, snap.width * TILE_PX, snap.height * TILE_PX);
+    this.finaleGfx.lineStyle(6, 0x7fa6d8, 1).lineBetween(0, y, snap.width * TILE_PX, y);
+  }
+  private finaleGfx: Phaser.GameObjects.Graphics | null = null;
 
   /** Wolves in this fallback view are a plain marker: red about to leap, green when it can be roped. */
   private renderWolves(snap: SimSnapshot): void {
